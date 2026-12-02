@@ -59,6 +59,57 @@ const PlanModel = {
             where: whereClause,
             orderBy: { createdAt: "desc" }
         });
+    },
+
+    //get all subscription list
+    async getAllSubscriptionList(page=1,limit=10, search, status){
+        const whereClause = {}
+
+        if (search) {
+            whereClause.OR = [
+                {planId: {contains:search, mode:'insensitive'}},
+                {razorpaySubId: {contains:search, mode:'insensitive'}}
+            ]
+        }
+
+        if(status) {
+            whereClause.status = status;
+        }
+
+        const skip = (page - 1) * limit
+
+        const [subscriptionList, count, active, pastDue] = await Promise.all([
+            prisma.subscriptions.findMany({
+                where: whereClause,
+                orderBy: {createdAt: "desc"},
+                include:{
+                    user:{
+                        select:{
+                            fullName:true,
+                            email:true,
+                            companyName:true,
+                            centreName:true
+                        }
+                    },
+                    planDetails:{
+                        select:{
+                            name: true,
+                            description: true,
+                            amount: true,
+                            currency: true,
+                            period: true,
+                            planType: true,
+                        }
+                    }
+                },
+                skip,
+                take:limit
+            }),
+            prisma.subscriptions.count({where:whereClause}),
+            prisma.subscriptions.count({where:{...whereClause,status:"ACTIVE"}}),
+            prisma.subscriptions.count({where:{...whereClause,status:"PAST_DUE"}})
+        ])
+        return {subscriptionList,count,active,pastDue};
     }
 };
 

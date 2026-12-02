@@ -127,6 +127,7 @@ router.post('/subscription/verify-upgrade', authenticate, blockImpersonatedSessi
 router.post('/create-plan', authenticate, authorize('ADMIN'), PlanController.createPlan)
 router.patch('/toggle-plan-status/:id', authenticate, authorize('ADMIN'), PlanController.togglePlanStatus)
 router.get('/get-plans', PlanController.getPlans)
+router.get('/get-user-subscriptions',authenticate,authorize('ADMIN'),PlanController.getAllSubscriptionList)
 
 //course&training
 router.get('/get-training-centre-dashboard-data', authenticate, TrainingController.getTrainingCentreDashboardData)

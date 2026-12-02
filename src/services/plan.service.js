@@ -49,6 +49,11 @@ const PlanService = {
     // Get all plans
     async getAllPlans(onlyActive, role) {
         return await PlanModel.getAllPlans(onlyActive, role);
+    },
+
+    //get all subscriptions
+    async getAllSubscriptions(page,limit,search, status) {
+        return await PlanModel.getAllSubscriptionList(page,limit,search, status)
     }
 };
 

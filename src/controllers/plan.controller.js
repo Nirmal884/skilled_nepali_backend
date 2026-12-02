@@ -154,6 +154,31 @@ const PlanController = {
                 error: error.message
             });
         }
+    },
+
+    //get all subscriptionlists
+    async getAllSubscriptionList (req, res) {
+        try {
+            const {page,limit,search, status} = req.query;
+            const {subscriptionList, count, active, pastDue} = await PlanService.getAllSubscriptions(Number(page),Number(limit),search, status)
+            return res.status(200).json({
+                success: true,
+                statusCode:200,
+                message: "Subscription list retrived successfully",
+                data: subscriptionList,
+                totalCount:count,
+                activeSub:active,
+                pastDue
+            })
+        } catch (error) {
+            console.log("Error fetching subscription", error);
+            return res.status(500).json({
+                success: false,
+                statusCode: 500,
+                message: "Failed to fetch subscription list",
+                error:error.message
+            })
+        }
     }
 };
 
