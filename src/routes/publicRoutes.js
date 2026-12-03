@@ -39,7 +39,7 @@ router.post("/create-user", upload.fields([
     { name: 'companyLogo', maxCount: 1 },
     { name: 'centreLogo', maxCount: 1 }
 ]), UserController.createUser);
-router.post("/verify-phone", UserController.verifyPhone);
+router.post("/verify-phone", authenticate, UserController.verifyPhone);
 router.post("/update-logo", authenticate, upload.fields([
     { name: 'companyLogo', maxCount: 1 },
     { name: 'centreLogo', maxCount: 1 },
@@ -48,9 +48,9 @@ router.post("/update-logo", authenticate, upload.fields([
 router.post("/update-resume", authenticate, upload.fields([
     { name: 'resume', maxCount: 1 }
 ]), UserController.updateResume);
-router.get("/get-all-users", authenticate, UserController.getAllUsers);
+router.get("/get-all-users", authenticate, authorize('ADMIN'), UserController.getAllUsers);
 router.get("/list-all-users-for-dropdown", UserController.listAllUsersForDropdown);
-router.delete("/delete-user/:id", authenticate, UserController.deleteUser);
+router.delete("/delete-user/:id", authenticate, authorize('ADMIN'), UserController.deleteUser);
 router.get("/get-user-profile/:id", authenticate, UserController.getUserProfile);
 router.put("/update-profile/:id", authenticate, UserController.updateProfile);
 router.post("/create-or-update-experience/:id", authenticate, UserController.createOrUpdateExperience);
@@ -63,18 +63,18 @@ router.post("/clear-resume", authenticate, UserController.clearResume);
 
 // skills section
 router.post("/create-skills", authenticate, SkillsController.createSkills);
-router.post("/delete-skill/:id", authenticate, SkillsController.deleteSkill);
+router.post("/delete-skill/:id", authenticate, authorize('ADMIN'), SkillsController.deleteSkill);
 router.get("/get-all-skills", authenticate, SkillsController.getAllSkills);
 
 // testimonials section 
 router.post("/create-testimonial", TestimonialsController.addTestimonial);
-router.get("/get-all-testimonials", authenticate, TestimonialsController.getAllTestimonials);
+router.get("/get-all-testimonials", authenticate, authorize('ADMIN'), TestimonialsController.getAllTestimonials);
 router.get("/get-testimonials", TestimonialsController.getApprovedTestimonials);
-router.post("/update-testimonial-status/:id", authenticate, TestimonialsController.updateStatus);
+router.post("/update-testimonial-status/:id", authenticate, authorize('ADMIN'), TestimonialsController.updateStatus);
 
 // enquiries section 
 router.post("/create-enquiry", TestimonialsController.addEnquiry);
-router.get("/get-enquiries", authenticate, TestimonialsController.getEnquiries);
+router.get("/get-enquiries", authenticate, authorize('ADMIN'), TestimonialsController.getEnquiries);
 
 // job category routes
 router.post('/create-job-category', authenticate, authorize('ADMIN'), JobCategoryController.createJobCategory)
@@ -93,9 +93,9 @@ router.get('/get-job-for-dashboard', authenticate, JobController.listJobForDashb
 router.get('/get-job/:id', authenticate, JobController.getJobById)
 router.post('/admin-approve-job', authenticate, authorize('ADMIN'), JobController.adminApproveJob)
 router.post('/delete-job-request', authenticate, JobController.deleteJobRequest)
-router.get('/list-delete-requested-jobs', authenticate, JobController.listDeleteRequestedJobs)
-router.post('/approve-job-deletion', authenticate, JobController.approveDeletion)
-router.post('/cancel-job-deletion-request', authenticate, JobController.cancelDeletionRequest)
+router.get('/list-delete-requested-jobs', authenticate, authorize('ADMIN'), JobController.listDeleteRequestedJobs)
+router.post('/approve-job-deletion', authenticate, authorize('ADMIN'), JobController.approveDeletion)
+router.post('/cancel-job-deletion-request', authenticate, authorize('ADMIN'), JobController.cancelDeletionRequest)
 router.get('/list-all-verified-jobs', optionalAuthenticate, JobController.listAllApprovedJobs)
 router.get('/fetch-job-by-id/:jobId', optionalAuthenticate, JobController.fetchJobById)
 router.post('/apply-job', authenticate, authorize('JOBSEEKER'), JobController.applyJob)
@@ -104,10 +104,10 @@ router.get('/download-applied-jobs-excel', authenticate, checkSubscriptionFeatur
 router.patch('/update-job-status', authenticate, JobController.updateJobApplicationStatus)
 
 // admin router
-router.get('/get-admin-dashboard-stats', authenticate, AdminDashboardController.getAdminDashboardStats)
-router.get('/get-user-growth-graph-stats', authenticate, AdminDashboardController.getUserGrowthGraphStats)
-router.get('/get-total-applications-graph-stats', authenticate, AdminDashboardController.getTotalApplicationsGraphStats)
-router.get('/download-all-users-excel', authenticate, AdminDashboardController.downloadUsersExcel)
+router.get('/get-admin-dashboard-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getAdminDashboardStats)
+router.get('/get-user-growth-graph-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getUserGrowthGraphStats)
+router.get('/get-total-applications-graph-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getTotalApplicationsGraphStats)
+router.get('/download-all-users-excel', authenticate, authorize('ADMIN'), AdminDashboardController.downloadUsersExcel)
 
 // news letter router
 router.post('/subscribe', NewsLetterController.subscribe)

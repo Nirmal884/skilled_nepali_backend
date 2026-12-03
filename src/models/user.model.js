@@ -169,8 +169,7 @@ const UserModel = {
         const userList = await prisma.user.findFirst({
             where: { phone: phone, deletedAt: null }
         })
-        console.log(userList, "PHONE VERIFY")
-        return userList;
+        return userList ? true : false;
 
     },
 
