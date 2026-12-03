@@ -72,8 +72,8 @@ const UserController = {
     async verifyOtpForPasswordChange(req, res) {
         try {
             const { email, otp } = req.body;
-            const { userId, message } = await UserService.verifyOtpForPasswordChange(email, otp);
-            return res.status(200).json({ success: true, statusCode: 200, message: message, data: { userId } });
+            const { resetToken, message } = await UserService.verifyOtpForPasswordChange(email, otp);
+            return res.status(200).json({ success: true, statusCode: 200, message: message, data: { resetToken } });
         } catch (error) {
             console.error('Error verifying OTP for password change:', error);
             const statusCode = error.statusCode || 500;
@@ -83,8 +83,8 @@ const UserController = {
 
     async changePassword(req, res) {
         try {
-            const { userId, password } = req.body;
-            const { message } = await UserService.changePassword(userId, password);
+            const { resetToken, password } = req.body;
+            const { message } = await UserService.changePassword(resetToken, password);
             return res.status(200).json({ success: true, statusCode: 200, message: message });
         } catch (error) {
             console.error('Error changing password:', error);
@@ -396,8 +396,12 @@ const UserController = {
 
     async listAllUsersForDropdown(req, res) {
         try {
-            const { page, limit, role } = req.query;
-            const { users, count, message } = await UserService.listAllUsersForDropdown(Number(page), Number(limit), role);
+            const { page } = req.query;
+            const isAdmin = req.user?.role === 'ADMIN';
+            // Public callers may only list training centre names (no ids).
+            const role = isAdmin ? req.query.role : 'TRAINING_CENTRE';
+            const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100);
+            const { users, count, message } = await UserService.listAllUsersForDropdown(Number(page) || 1, limit, role, isAdmin);
             return res.status(200).json({
                 success: true,
                 statusCode: 200,

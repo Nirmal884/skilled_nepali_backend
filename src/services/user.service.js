@@ -6,6 +6,20 @@ const TokenService = require("./token.service");
 const { getPlanLimitsForUser } = require("../utils/featureMatrix");
 const { sendOtpEmail, sendPasswordResetConfirmationEmail, sendAccountCreationConfirmationEmail, sendMailToAdminWhenNewUserCreated } = require("./emailSend.service");
 
+const crypto = require("crypto");
+
+const RESET_TOKEN_PURPOSE = "pwd_reset";
+const RESET_TOKEN_EXPIRY = "10m";
+
+const getResetSecret = () => {
+    const secret = process.env.JWT_RESET_SECRET || process.env.JWT_SECRET;
+    if (!secret) throw new Error("JWT secret is not configured");
+    return secret;
+};
+
+const passwordFingerprint = (passwordHash) =>
+    crypto.createHash("sha256").update(String(passwordHash || "")).digest("hex").slice(0, 32);
+
 const UserService = {
     async createUser(data, files) {
 
@@ -98,18 +112,48 @@ const UserService = {
     },
 
     async sendOtpForPasswordChange(email) {
-        const updatedUser = await UserModel.sendOtpForPasswordChange(email);
-        await sendOtpEmail(email, updatedUser.otp);
+        const { otp } = await UserModel.sendOtpForPasswordChange(email);
+        await sendOtpEmail(email, otp);
         return { message: "OTP sent successfully" };
     },
 
     async verifyOtpForPasswordChange(email, otp) {
-        const updatedUser = await UserModel.verifyOtpForPasswordChange(email, otp);
-        const userId = updatedUser.id;
-        return { userId, message: "OTP verified successfully" };
+        const user = await UserModel.verifyOtpForPasswordChange(email, otp);
+        // Short-lived token proving OTP ownership. It is bound to the current
+        // password hash, so it stops working once the password is changed.
+        const resetToken = jwt.sign(
+            { sub: user.id, purpose: RESET_TOKEN_PURPOSE, pwh: passwordFingerprint(user.password) },
+            getResetSecret(),
+            { expiresIn: RESET_TOKEN_EXPIRY }
+        );
+        return { resetToken, message: "OTP verified successfully" };
     },
 
-    async changePassword(userId, password) {
+    async changePassword(resetToken, password) {
+        const invalid = () => {
+            const error = new Error("Invalid or expired reset session. Please verify OTP again.");
+            error.statusCode = 401;
+            return error;
+        };
+        if (!resetToken) throw invalid();
+        if (!password || typeof password !== "string" || password.length < 8) {
+            const error = new Error("Password must be at least 8 characters");
+            error.statusCode = 400;
+            throw error;
+        }
+
+        let payload;
+        try {
+            payload = jwt.verify(resetToken, getResetSecret());
+        } catch {
+            throw invalid();
+        }
+        if (payload.purpose !== RESET_TOKEN_PURPOSE || !payload.sub) throw invalid();
+
+        const existingUser = await UserModel.findActiveUserById(payload.sub);
+        if (!existingUser || passwordFingerprint(existingUser.password) !== payload.pwh) throw invalid();
+
+        const userId = existingUser.id;
         const hashedPassword = await bcrypt.hash(password, 10);
         const user = await UserModel.changePassword(userId, hashedPassword);
         await TokenService.revokeAllUserTokens(userId);
@@ -164,8 +208,6 @@ const UserService = {
             const error = new Error("User not found")
             error.statusCode = 404;
             throw error;
-        } else if (user) {
-            console.log(user, "USER")
         }
         return { user, message: "Phone verified successfully" };
     },
@@ -293,8 +335,8 @@ const UserService = {
         return { deletedCertification, message: "Certification deleted successfully" };
     },
 
-    async listAllUsersForDropdown(page, limit, role) {
-        const { users, count } = await UserModel.listAllUsersForDropdown(Number(page), Number(limit), role)
+    async listAllUsersForDropdown(page, limit, role, includeId = false) {
+        const { users, count } = await UserModel.listAllUsersForDropdown(Number(page), Number(limit), role, includeId)
         return {
             users: users,
             count: count,

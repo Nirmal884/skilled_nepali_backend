@@ -3,7 +3,7 @@ const JobCategoryController = require('../controllers/jobCategory.controller');
 const ApplicantTypeController = require('../controllers/applicantType.controller');
 const { upload, audioUpload } = require('../middleware/multer');
 const UserController = require('../controllers/user.controller');
-const { loginLimiter, aiVoiceRateLimiter, aiParseLimit, aiRefineLimit } = require('../middleware/ratelimiter');
+const { loginLimiter, otpSendLimiter, otpVerifyLimiter, passwordResetLimiter, aiVoiceRateLimiter, aiParseLimit, aiRefineLimit } = require('../middleware/ratelimiter');
 const { authenticate, optionalAuthenticate, authorize, blockImpersonatedSession } = require('../middleware/auth.middleware');
 const ImpersonationController = require('../controllers/impersonation.controller');
 const JobController = require('../controllers/job.controller');
@@ -28,9 +28,9 @@ const router = express.Router();
 router.post("/login", loginLimiter, UserController.login);
 router.post("/logout", UserController.logout);
 router.post("/refresh-token", UserController.refreshToken);
-router.post("/send-otp-for-password-change", UserController.sendOtpForPasswordChange);
-router.post("/verify-otp-for-password-change", UserController.verifyOtpForPasswordChange);
-router.post("/change-password", UserController.changePassword);
+router.post("/send-otp-for-password-change", otpSendLimiter, UserController.sendOtpForPasswordChange);
+router.post("/verify-otp-for-password-change", otpVerifyLimiter, UserController.verifyOtpForPasswordChange);
+router.post("/change-password", passwordResetLimiter, UserController.changePassword);
 router.get("/me", authenticate, UserController.getMe);
 
 // users routes
@@ -49,7 +49,7 @@ router.post("/update-resume", authenticate, upload.fields([
     { name: 'resume', maxCount: 1 }
 ]), UserController.updateResume);
 router.get("/get-all-users", authenticate, authorize('ADMIN'), UserController.getAllUsers);
-router.get("/list-all-users-for-dropdown", UserController.listAllUsersForDropdown);
+router.get("/list-all-users-for-dropdown", optionalAuthenticate, UserController.listAllUsersForDropdown);
 router.delete("/delete-user/:id", authenticate, authorize('ADMIN'), UserController.deleteUser);
 router.get("/get-user-profile/:id", authenticate, UserController.getUserProfile);
 router.put("/update-profile/:id", authenticate, UserController.updateProfile);

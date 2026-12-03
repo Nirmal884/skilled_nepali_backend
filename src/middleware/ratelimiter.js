@@ -19,6 +19,42 @@ const loginLimiter = rateLimit({
     legacyHeaders: false,
 });
 
+const otpSendLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 5,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        statusCode: 429,
+        message: "Too many OTP requests, please try again after 15 minutes"
+    }
+});
+
+const otpVerifyLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        statusCode: 429,
+        message: "Too many OTP attempts, please try again after 15 minutes"
+    }
+});
+
+const passwordResetLimiter = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+        success: false,
+        statusCode: 429,
+        message: "Too many password reset attempts, please try again after 15 minutes"
+    }
+});
+
 //ai
 const aiVoiceRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
@@ -55,4 +91,4 @@ const aiRefineLimit = rateLimit({
     }
 });
 
-module.exports = { loginLimiter, aiVoiceRateLimiter, aiParseLimit, aiRefineLimit };
+module.exports = { loginLimiter, otpSendLimiter, otpVerifyLimiter, passwordResetLimiter, aiVoiceRateLimiter, aiParseLimit, aiRefineLimit };

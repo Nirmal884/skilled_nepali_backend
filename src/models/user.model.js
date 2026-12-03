@@ -1,5 +1,8 @@
+const crypto = require("crypto");
 const prisma = require("../config/db");
 const { countryOptions, gccCountryOptions } = require("../data/countryData");
+
+const hashOtp = (otp) => crypto.createHash("sha256").update(String(otp)).digest("hex");
 
 const UserModel = {
     async createUser(data) {
@@ -44,31 +47,53 @@ const UserModel = {
         if (!user) {
             throw new Error("User not found");
         }
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
-        console.log(otp, "OTP")
-        const updatedUser = await prisma.user.update({
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        // Only a hash of the OTP is stored; the plain value is returned for emailing.
+        await prisma.user.update({
             where: {
                 id: user.id
             },
             data: {
-                otp: otp,
+                otp: hashOtp(otp),
                 otpExpiry: new Date(Date.now() + 10 * 60 * 1000)
             }
         })
-        return updatedUser;
+        return { email: user.email, otp };
     },
 
     async verifyOtpForPasswordChange(email, otp) {
         const user = await prisma.user.findFirst({
-            where: { email, otp, deletedAt: null }
+            where: { email, deletedAt: null }
         })
-        if (!user) {
-            throw new Error("Invalid OTP");
+        if (!user || !user.otp || !otp) {
+            const error = new Error("Invalid OTP");
+            error.statusCode = 400;
+            throw error;
         }
-        if (user.otpExpiry < new Date()) {
-            throw new Error("OTP expired");
+        const expected = Buffer.from(user.otp);
+        const received = Buffer.from(hashOtp(String(otp).trim()));
+        if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
+            const error = new Error("Invalid OTP");
+            error.statusCode = 400;
+            throw error;
         }
+        if (!user.otpExpiry || user.otpExpiry < new Date()) {
+            const error = new Error("OTP expired");
+            error.statusCode = 400;
+            throw error;
+        }
+        // OTP is single-use: clear it once verified.
+        await prisma.user.update({
+            where: { id: user.id },
+            data: { otp: null, otpExpiry: null }
+        });
         return user;
+    },
+
+    async findActiveUserById(userId) {
+        return await prisma.user.findFirst({
+            where: { id: userId, deletedAt: null }
+        });
     },
 
     async changePassword(userId, password) {
@@ -708,14 +733,14 @@ const UserModel = {
         return deletedCertification;
     },
 
-    async listAllUsersForDropdown(page, limit, role) {
+    async listAllUsersForDropdown(page, limit, role, includeId = false) {
         return await prisma.$transaction(async (prisma) => {
             const users = await prisma.user.findMany({
                 where: { deletedAt: null, role: role },
                 skip: page && limit ? (page - 1) * limit : 0,
                 take: page && limit ? limit : undefined,
                 select: {
-                    id: true,
+                    id: includeId,
                     centreName: true,
                 }
             });
