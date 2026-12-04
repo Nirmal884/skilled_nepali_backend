@@ -91,8 +91,8 @@ const JobService = {
     },
 
     async listJobForDashboard(page, limit, userId) {
-        const { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications } = await JobModel.listJobForDashboard(Number(page), Number(limit), userId)
-        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, message: "Jobs fetched successfully" }
+        const { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots } = await JobModel.listJobForDashboard(Number(page), Number(limit), userId)
+        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots, message: "Jobs fetched successfully" }
     },
 
     async adminApproveJob(jobId, status, email, title, companyName, employerName) {

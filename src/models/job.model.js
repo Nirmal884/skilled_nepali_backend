@@ -1,4 +1,5 @@
 const prisma = require("../config/db")
+const { liveJobWhere } = require("../utils/jobSlots");
 
 const JobModel = {
     async createJob(data) {
@@ -95,7 +96,7 @@ const JobModel = {
             ]
         };
 
-        const [jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications] = await prisma.$transaction([
+        const [jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots] = await prisma.$transaction([
             prisma.jobs.findMany({
                 where: whereCondition,
                 select: {
@@ -150,10 +151,14 @@ const JobModel = {
                         gte: new Date(new Date().setHours(0, 0, 0, 0))
                     }
                 }
+            }),
+            // Jobs currently counted against the plan's posting limit.
+            prisma.jobs.count({
+                where: liveJobWhere(userId)
             })
         ]);
 
-        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications };
+        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots };
     },
 
     async adminApproveJob(jobId, status) {

@@ -82,7 +82,7 @@ const JobController = {
         try {
             const { page, limit } = req.query;
             const userId = resolveJobOwnerFilter(req);
-            const { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, message } = await JobService.listJobForDashboard(Number(page), Number(limit), userId)
+            const { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots, message } = await JobService.listJobForDashboard(Number(page), Number(limit), userId)
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -92,6 +92,7 @@ const JobController = {
                 pendingJobs: pendingJobs,
                 totalJobApplications: totalJobApplications,
                 todaysApplications: todaysApplications,
+                usedJobSlots: usedJobSlots,
                 message: message
             })
         } catch (error) {
