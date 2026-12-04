@@ -131,7 +131,7 @@ router.get('/get-user-subscriptions',authenticate,authorize('ADMIN'),PlanControl
 
 //course&training
 router.get('/get-training-centre-dashboard-data', authenticate, TrainingController.getTrainingCentreDashboardData)
-router.post('/create-course', authenticate, checkPostingLimit('course'), upload.fields([
+router.post('/create-course', authenticate, authorize('TRAINING_CENTRE'), checkPostingLimit('course'), upload.fields([
     { name: 'image', maxCount: 1 },
     { name: 'videoUrl', maxCount: 1 }
 ]), TrainingController.createCourse)

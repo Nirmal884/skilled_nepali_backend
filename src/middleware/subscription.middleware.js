@@ -43,9 +43,17 @@ const checkPostingLimit = (postType) => {
                 return next();
             }
 
-            // If editing an existing job or course, do not enforce new post limit
-            if (req.body?.jobId || req.body?.courseId || req.params?.id) {
-                return next();
+            // Editing an existing job does not use up a new post. Only skip the limit when
+            // jobId is a real, non-deleted job owned by this user; any other id is treated
+            // as a new post. Courses are never edited through the create route.
+            if (postType === 'job' && req.body?.jobId) {
+                const ownedJob = await prisma.jobs.findFirst({
+                    where: { id: String(req.body.jobId), userId, deletedAt: null },
+                    select: { id: true }
+                });
+                if (ownedJob) {
+                    return next();
+                }
             }
 
             // Fetch limits dynamically from Plan table in DB
