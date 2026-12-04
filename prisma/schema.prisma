@@ -163,7 +163,7 @@ model Jobs {
   isAdminApprovedDeletion Boolean             @default(false)
   adminApprovalStatus     AdminApprovalStatus @default(PENDING)
   deletionReason          String?             @default("")
-  deleteRequestedOn       DateTime?           @default(now())
+  deleteRequestedOn       DateTime? // set only when the employer requests deletion
   adminApprovedOn         DateTime?
   jobApplications         JobApplication[]
   createdAt               DateTime            @default(now())

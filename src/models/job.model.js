@@ -219,6 +219,10 @@ const JobModel = {
                         { deletionReason: { not: "" } }
                     ]
                 },
+                orderBy: [
+                    { deleteRequestedOn: { sort: 'desc', nulls: 'last' } },
+                    { createdAt: 'desc' }
+                ],
                 skip,
                 take,
                 select: {
@@ -270,7 +274,8 @@ const JobModel = {
                 id: jobId
             },
             data: {
-                deletionReason: ""
+                deletionReason: "",
+                deleteRequestedOn: null
             }
         });
         return jobData;
