@@ -82,7 +82,19 @@ const CourseEnrollmentService = {
         return await CourseEnrollmentModel.getEnrollmentsByUserId(userId, search);
     },
 
-    async getCourseEnrollments(courseId) {
+    async getCourseEnrollments(courseId, viewer) {
+        const course = await prisma.course.findFirst({
+            where: { id: courseId, deletedAt: null },
+            select: { trainingCentreId: true }
+        });
+        const isAdmin = viewer?.role === 'ADMIN';
+        const isOwner = course && viewer && course.trainingCentreId === viewer.id;
+        // 404 (not 403) so course ownership cannot be probed.
+        if (!course || (!isAdmin && !isOwner)) {
+            const error = new Error("Course not found");
+            error.statusCode = 404;
+            throw error;
+        }
         return await CourseEnrollmentModel.getEnrollmentsByCourseId(courseId);
     },
 
