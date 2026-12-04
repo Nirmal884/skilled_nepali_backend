@@ -242,52 +242,97 @@ const SubscriptionModel = {
             }
         }
 
-        // Cancel previous Razorpay recurring subscription if exists
         const activeSub = await prisma.subscriptions.findFirst({
             where: { userId, status: "ACTIVE" }
         });
-
-        if (activeSub?.razorpaySubId) {
-            try {
-                await razorpay.subscriptions.cancel(activeSub.razorpaySubId);
-            } catch (err) {
-                console.warn("Old subscription cancellation notice:", err);
-            }
+        if (!activeSub) {
+            throw new Error("No active subscription found to upgrade");
         }
+        const oldRazorpaySubId = activeSub.razorpaySubId;
 
-        // Create new Razorpay recurring subscription for upcoming renewal cycles
+        // Undo a paid upgrade that could not be completed, so the user is not charged for nothing.
+        const refundUpgradePayment = async (reason) => {
+            if (quote.amountToPayInPaise <= 0 || !razorpay_payment_id) return;
+            try {
+                await razorpay.payments.refund(razorpay_payment_id, {
+                    amount: quote.amountToPayInPaise,
+                    notes: { userId, reason: String(reason).slice(0, 200), action: "SUBSCRIPTION_UPGRADE_FAILED" }
+                });
+            } catch (refundErr) {
+                console.error(`UPGRADE REFUND FAILED - refund manually: payment=${razorpay_payment_id} user=${userId}`, refundErr?.error || refundErr?.message || refundErr);
+            }
+        };
+
+        const failUpgrade = async (logMessage, cause) => {
+            console.error(logMessage, cause?.error || cause?.message || cause);
+            await refundUpgradePayment(logMessage);
+            const error = new Error(quote.amountToPayInPaise > 0
+                ? "We could not complete the upgrade. Your payment is being refunded and your current plan is unchanged."
+                : "We could not complete the upgrade. Your current plan is unchanged.");
+            error.statusCode = 502;
+            throw error;
+        };
+
+        // Order matters. The old Razorpay subscription is cancelled LAST, after the DB points at the new one:
+        // its "subscription.cancelled" webhook then matches no row and is ignored, instead of cancelling the new plan.
+
+        // 1. Create the new Razorpay recurring subscription. Without it there is nothing to renew, so stop here.
         const isYearly = quote.targetPlan.planType?.includes("YEARLY");
-        let newRazorpaySubId = activeSub?.razorpaySubId || `sub_${Date.now()}`;
+        let newRzpSub;
         try {
-            const newRzpSub = await razorpay.subscriptions.create({
+            newRzpSub = await razorpay.subscriptions.create({
                 plan_id: quote.targetPlan.razorpayPlanId,
                 total_count: isYearly ? 10 : 100,
                 quantity: 1,
                 customer_notify: 0
             });
-            if (newRzpSub?.id) {
-                newRazorpaySubId = newRzpSub.id;
-            }
         } catch (subErr) {
-            console.warn("Could not pre-create future Razorpay recurring subscription:", subErr.message);
+            await failUpgrade("Upgrade: could not create Razorpay subscription:", subErr);
+        }
+        if (!newRzpSub?.id) {
+            await failUpgrade("Upgrade: Razorpay returned no subscription id", newRzpSub);
         }
 
         const now = new Date();
         const durationDays = quote.targetPlan.period === 'yearly' || quote.targetPlan.planType.includes('YEARLY') ? 365 : 30;
         const newCycleEnd = new Date(now.getTime() + durationDays * 24 * 60 * 60 * 1000);
 
-        const updatedSub = await prisma.subscriptions.update({
-            where: { userId },
-            data: {
-                razorpaySubId: newRazorpaySubId,
-                planId: quote.targetPlan.razorpayPlanId || quote.targetPlan.id,
-                planType: quote.targetPlan.planType,
-                status: "ACTIVE",
-                currentCycleStart: now,
-                currentCycleEnd: newCycleEnd,
-                cancelAtPeriodEnd: false
+        // 2. Point the DB at the new subscription. Matching on the old id makes a concurrent second upgrade fail
+        //    here instead of silently overwriting this one.
+        let updatedSub;
+        try {
+            const { count } = await prisma.subscriptions.updateMany({
+                where: { id: activeSub.id, razorpaySubId: oldRazorpaySubId },
+                data: {
+                    razorpaySubId: newRzpSub.id,
+                    planId: quote.targetPlan.razorpayPlanId || quote.targetPlan.id,
+                    planType: quote.targetPlan.planType,
+                    status: "ACTIVE",
+                    currentCycleStart: now,
+                    currentCycleEnd: newCycleEnd,
+                    cancelAtPeriodEnd: false
+                }
+            });
+            if (count !== 1) throw new Error("Subscription changed during upgrade");
+            updatedSub = await prisma.subscriptions.findUnique({ where: { id: activeSub.id } });
+        } catch (dbErr) {
+            try {
+                await razorpay.subscriptions.cancel(newRzpSub.id);
+            } catch (cancelErr) {
+                console.error(`Upgrade rollback: could not cancel new Razorpay subscription ${newRzpSub.id}`, cancelErr?.error || cancelErr?.message);
             }
-        });
+            await failUpgrade("Upgrade: could not save new subscription:", dbErr);
+        }
+
+        // 3. Cancel the old Razorpay subscription. The upgrade is already done, so a failure here is only logged.
+        //    It must still be cancelled by hand, or the user is billed twice at the next renewal.
+        if (oldRazorpaySubId && oldRazorpaySubId !== newRzpSub.id) {
+            try {
+                await razorpay.subscriptions.cancel(oldRazorpaySubId);
+            } catch (err) {
+                console.error(`UPGRADE: old Razorpay subscription ${oldRazorpaySubId} NOT cancelled - cancel it manually (user ${userId})`, err?.error || err?.message || err);
+            }
+        }
 
         return updatedSub;
     }
