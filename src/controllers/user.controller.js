@@ -1,6 +1,15 @@
 const UserService = require("../services/user.service");
 const TokenService = require("../services/token.service");
 
+// Non-admins may only act on their own account; the :id in the URL is ignored for them.
+const resolveTargetUserId = (req) => {
+    if (req.user?.role === 'ADMIN' && req.params.id) return req.params.id;
+    return req.user.id;
+};
+
+// Admins may manage any user's records; everyone else is limited to their own.
+const ownerScope = (req) => (req.user?.role === 'ADMIN' ? null : req.user.id);
+
 const UserController = {
     async createUser(req, res) {
         try {
@@ -225,6 +234,14 @@ const UserController = {
     async getUserProfile(req, res) {
         try {
             const { id: userId } = req.params;
+            const canView = await UserService.canViewProfile(req.user, userId);
+            if (!canView) {
+                return res.status(403).json({
+                    success: false,
+                    statusCode: 403,
+                    message: "Forbidden: you cannot view this profile"
+                });
+            }
             const { user, message } = await UserService.getUserProfile(userId);
             return res.status(200).json({
                 success: true,
@@ -245,9 +262,9 @@ const UserController = {
 
     async updateProfile(req, res) {
         try {
-            const { id: userId } = req.params;
+            const userId = resolveTargetUserId(req);
             const data = req.body;
-            const { updatedUser, message } = await UserService.updateProfile(userId, data);
+            const { updatedUser, message } = await UserService.updateProfile(userId, data, { isAdmin: req.user.role === 'ADMIN' });
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -267,9 +284,9 @@ const UserController = {
 
     async createOrUpdateExperience(req, res) {
         try {
-            const { id: userId } = req.params;
+            const userId = resolveTargetUserId(req);
             const data = req.body;
-            const { experience, message } = await UserService.createOrUpdateExperience(userId, data);
+            const { experience, message } = await UserService.createOrUpdateExperience(userId, data, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -290,7 +307,7 @@ const UserController = {
     async deleteExperience(req, res) {
         try {
             const { id: experienceId } = req.params;
-            const { deletedExperience, message } = await UserService.deleteExperience(experienceId);
+            const { deletedExperience, message } = await UserService.deleteExperience(experienceId, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -310,9 +327,9 @@ const UserController = {
 
     async createOrUpdateEducation(req, res) {
         try {
-            const { id: userId } = req.params;
+            const userId = resolveTargetUserId(req);
             const data = req.body;
-            const { education, message } = await UserService.createOrUpdateEducation(userId, data);
+            const { education, message } = await UserService.createOrUpdateEducation(userId, data, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -333,7 +350,7 @@ const UserController = {
     async deleteEducation(req, res) {
         try {
             const { id: educationId } = req.params;
-            const { deletedEducation, message } = await UserService.deleteEducation(educationId);
+            const { deletedEducation, message } = await UserService.deleteEducation(educationId, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -353,9 +370,9 @@ const UserController = {
 
     async createOrUpdateCertification(req, res) {
         try {
-            const { id: userId } = req.params;
+            const userId = resolveTargetUserId(req);
             const data = req.body;
-            const { certification, message } = await UserService.createOrUpdateCertification(userId, data);
+            const { certification, message } = await UserService.createOrUpdateCertification(userId, data, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -376,7 +393,7 @@ const UserController = {
     async deleteCertification(req, res) {
         try {
             const { id: certificationId } = req.params;
-            const { deletedCertification, message } = await UserService.deleteCertification(certificationId);
+            const { deletedCertification, message } = await UserService.deleteCertification(certificationId, ownerScope(req));
             return res.status(200).json({
                 success: true,
                 statusCode: 200,

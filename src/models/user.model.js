@@ -4,6 +4,19 @@ const { countryOptions, gccCountryOptions } = require("../data/countryData");
 
 const hashOtp = (otp) => crypto.createHash("sha256").update(String(otp)).digest("hex");
 
+// Throws 404 unless the record exists, is not deleted, and (when ownerId is set) belongs to ownerId.
+const assertOwnedRecord = async (delegate, id, ownerId, label) => {
+    const record = await delegate.findFirst({
+        where: { id, deletedAt: null, ...(ownerId ? { userId: ownerId } : {}) },
+        select: { id: true }
+    });
+    if (!record) {
+        const error = new Error(`${label} not found`);
+        error.statusCode = 404;
+        throw error;
+    }
+};
+
 const UserModel = {
     async createUser(data) {
         const filteredData = {
@@ -311,6 +324,8 @@ const UserModel = {
         };
 
         delete mappedUser.password;
+        delete mappedUser.otp;
+        delete mappedUser.otpExpiry;
         delete mappedUser.applicantTypeId;
 
         return mappedUser;
@@ -337,7 +352,7 @@ const UserModel = {
     //     return updateUser;
     // },
 
-    async updateProfile(userId, data) {
+    async updateProfile(userId, data, { isAdmin = false } = {}) {
         const updateData = {};
 
         // General fields
@@ -357,8 +372,9 @@ const UserModel = {
         if (data.companyLogo !== undefined) updateData.companyLogo = data.companyLogo;
         if (data.centreName !== undefined) updateData.centreName = data.centreName;
         if (data.centreLogo !== undefined) updateData.centreLogo = data.centreLogo;
-        if (data.businessDocument !== undefined) updateData.businessDocument = data.businessDocument;
-        if (data.verificationStatus !== undefined) updateData.verificationStatus = data.verificationStatus;
+        // Verification fields are admin-only. Users upload documents via /upload-business-document.
+        if (isAdmin && data.businessDocument !== undefined) updateData.businessDocument = data.businessDocument;
+        if (isAdmin && data.verificationStatus !== undefined) updateData.verificationStatus = data.verificationStatus;
 
         // Parse country safely
         const allCountries = [...countryOptions, ...gccCountryOptions];
@@ -606,9 +622,10 @@ const UserModel = {
         return updatedUser;
     },
 
-    async createOrUpdateExperience(userId, data) {
+    async createOrUpdateExperience(userId, data, ownerId = null) {
         const { id, title, companyName, startDate, endDate, isCurrent, description } = data;
         if (id) {
+            await assertOwnedRecord(prisma.workExperience, id, ownerId, "Experience");
             const updatedExperience = await prisma.workExperience.update({
                 where: {
                     id: id
@@ -639,7 +656,8 @@ const UserModel = {
         }
     },
 
-    async deleteExperience(experienceId) {
+    async deleteExperience(experienceId, ownerId = null) {
+        await assertOwnedRecord(prisma.workExperience, experienceId, ownerId, "Experience");
         const deletedExperience = await prisma.workExperience.update({
             where: {
                 id: experienceId
@@ -651,9 +669,10 @@ const UserModel = {
         return deletedExperience;
     },
 
-    async createOrUpdateEducation(userId, data) {
+    async createOrUpdateEducation(userId, data, ownerId = null) {
         const { id, fieldOfStudy, institution, startDate, endDate, isCompleted } = data;
         if (id) {
+            await assertOwnedRecord(prisma.education, id, ownerId, "Education");
             const updateEducation = await prisma.education.update({
                 where: {
                     id: id
@@ -682,7 +701,8 @@ const UserModel = {
         }
     },
 
-    async deleteEducation(educationId) {
+    async deleteEducation(educationId, ownerId = null) {
+        await assertOwnedRecord(prisma.education, educationId, ownerId, "Education");
         const deletedEducation = await prisma.education.update({
             where: {
                 id: educationId
@@ -694,9 +714,10 @@ const UserModel = {
         return deletedEducation;
     },
 
-    async createOrUpdateCertification(userId, data) {
+    async createOrUpdateCertification(userId, data, ownerId = null) {
         const { id, certificationName, issuingAuthority, issueDate } = data;
         if (id) {
+            await assertOwnedRecord(prisma.certifications, id, ownerId, "Certification");
             const updateCertification = await prisma.certifications.update({
                 where: {
                     id: id
@@ -721,7 +742,8 @@ const UserModel = {
         }
     },
 
-    async deleteCertification(certificationId) {
+    async deleteCertification(certificationId, ownerId = null) {
+        await assertOwnedRecord(prisma.certifications, certificationId, ownerId, "Certification");
         const deletedCertification = await prisma.certifications.update({
             where: {
                 id: certificationId

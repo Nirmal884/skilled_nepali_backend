@@ -77,7 +77,7 @@ const ProfileRequestController = {
     async getApprovedRequestCandidates(req, res) {
         try {
             const { id } = req.params;
-            const result = await ProfileRequestService.getApprovedRequestCandidates(id);
+            const result = await ProfileRequestService.getApprovedRequestCandidates(id, req.user);
             return res.status(200).json({
                 success: true,
                 message: "Candidates fetched successfully",
@@ -85,7 +85,7 @@ const ProfileRequestController = {
             });
         } catch (error) {
             console.error("Error fetching request candidates:", error);
-            return res.status(400).json({
+            return res.status(error.statusCode || 400).json({
                 success: false,
                 message: error.message || "Failed to fetch candidates"
             });
@@ -95,7 +95,7 @@ const ProfileRequestController = {
     async downloadApprovedRequestCandidatesExcel(req, res) {
         try {
             const { id } = req.params;
-            const { buffer, categoryName } = await ProfileRequestService.downloadApprovedRequestCandidatesExcel(id);
+            const { buffer, categoryName } = await ProfileRequestService.downloadApprovedRequestCandidatesExcel(id, req.user);
             const sanitizedCategory = categoryName.toLowerCase().replace(/[^a-z0-9]/g, "_");
 
             res.setHeader(
