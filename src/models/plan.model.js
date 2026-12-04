@@ -17,6 +17,7 @@ const PlanModel = {
                 isActive: data.isActive !== undefined ? data.isActive : true,
                 features: data.features || [],
                 jobPostingLimit: data.jobPostingLimit !== undefined ? data.jobPostingLimit : 5,
+                coursePostingLimit: data.coursePostingLimit !== undefined ? data.coursePostingLimit : 5,
                 featuredJobCount: data.featuredJobCount !== undefined ? data.featuredJobCount : 1,
                 hasResumeAccess: data.hasResumeAccess !== undefined ? data.hasResumeAccess : false,
                 hasDirectChat: data.hasDirectChat !== undefined ? data.hasDirectChat : false,

@@ -1,5 +1,6 @@
 const prisma = require("../config/db");
 const jwt = require("jsonwebtoken");
+const { getAccessSecret } = require("../config/jwt");
 
 const ImpersonationController = {
     async impersonateUser(req, res) {
@@ -57,7 +58,7 @@ const ImpersonationController = {
                 resume: targetUser.resume,
                 isImpersonated: true,
                 impersonatedBy: adminId
-            }, process.env.JWT_SECRET, { expiresIn: "2h" });
+            }, getAccessSecret(), { expiresIn: "2h" });
 
             res.cookie("token", impersonationToken, {
                 httpOnly: true,
@@ -101,7 +102,7 @@ const ImpersonationController = {
 
             let adminId = "";
             try {
-                const decodedAdmin = jwt.verify(adminToken, process.env.JWT_SECRET);
+                const decodedAdmin = jwt.verify(adminToken, getAccessSecret());
                 adminId = decodedAdmin.id;
             } catch (e) {
             }

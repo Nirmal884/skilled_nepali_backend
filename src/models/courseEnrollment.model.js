@@ -1,5 +1,14 @@
 const prisma = require("../config/db");
 
+// Only these user fields may leave the server with an enrollment (never password/otp).
+const SAFE_USER_SELECT = {
+    id: true,
+    fullName: true,
+    email: true,
+    phone: true,
+    profilePicture: true
+};
+
 const CourseEnrollmentModel = {
     async createEnrollment(data) {
         return await prisma.courseEnrollment.create({
@@ -12,7 +21,7 @@ const CourseEnrollmentModel = {
             where: { id },
             include: {
                 course: true,
-                user: true
+                user: { select: SAFE_USER_SELECT }
             }
         });
     },
@@ -50,7 +59,7 @@ const CourseEnrollmentModel = {
         return await prisma.courseEnrollment.findMany({
             where: { courseId },
             include: {
-                user: true
+                user: { select: SAFE_USER_SELECT }
             }
         });
     },

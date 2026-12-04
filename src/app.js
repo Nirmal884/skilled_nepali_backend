@@ -3,8 +3,11 @@ const cors = require('cors')
 const http = require('http');
 const cookieParser = require('cookie-parser')
 const jwt = require('jsonwebtoken')
+const { getAccessSecret } = require('./config/jwt')
+const { isActiveUser } = require('./middleware/auth.middleware')
 const ChatService = require('./services/chat.service')
 const publicRoutes = require('./routes/publicRoutes')
+const v2Routes = require('./routes/v2Routes')
 const webhookRoutes = require('./routes/webhookRoutes')
 
 const app = express();
@@ -50,6 +53,7 @@ const io = new Server(httpServer, {
 // routes
 
 app.use('/api/v1', publicRoutes)
+app.use('/api/v2', v2Routes)
 
 
 app.get("/", (req, res) => {
@@ -65,7 +69,7 @@ app.get("/health", (req, res) => {
 })
 
 // Middleware to authenticate socket connections
-io.use((socket, next) => {
+io.use(async (socket, next) => {
     try {
         const cookieHeader = socket.handshake.headers.cookie;
         if (!cookieHeader) {
@@ -85,7 +89,10 @@ io.use((socket, next) => {
             return next(new Error('Authentication failed: Token not found'));
         }
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-default-secret');
+        const decoded = jwt.verify(token, getAccessSecret());
+        if (!(await isActiveUser(decoded.id))) {
+            return next(new Error('Authentication failed: Account deactivated'));
+        }
         socket.user = decoded;
         next();
     } catch (error) {
@@ -101,33 +108,57 @@ io.on('connection', (socket) => {
     // Users join their personal room for custom/general real-time notifications
     socket.join(userId);
 
+    // Only the jobseeker or employer of a room may use it.
+    const isRoomMember = async (chatId) => {
+        if (!chatId || typeof chatId !== 'string') return null;
+        const room = await ChatService.getRoomById(chatId);
+        if (!room || (room.jobseekerId !== userId && room.employerId !== userId)) return null;
+        return room;
+    };
+
     // Joining a specific chat room
-    socket.on('join_chat', (chatId) => {
-        socket.join(chatId);
-        console.log(`User ${userId} joined chat room ${chatId}`);
+    socket.on('join_chat', async (chatId) => {
+        try {
+            const room = await isRoomMember(chatId);
+            if (!room) {
+                socket.emit('error', { message: "Chat room not found" });
+                return;
+            }
+            socket.join(chatId);
+        } catch (error) {
+            console.error("Error handling join_chat socket event:", error);
+            socket.emit('error', { message: "Failed to join chat" });
+        }
     });
 
     // Sending a message
     socket.on('send_message', async (data) => {
-        const { chatId, message } = data;
-        if (!chatId || !message) return;
+        const { chatId, message } = data || {};
+        if (!chatId || typeof message !== 'string' || !message.trim()) return;
+        if (message.length > 5000) {
+            socket.emit('error', { message: "Message is too long" });
+            return;
+        }
 
         try {
+            const room = await isRoomMember(chatId);
+            if (!room) {
+                socket.emit('error', { message: "Chat room not found" });
+                return;
+            }
+
             // Persist the message using ChatService
-            const savedMessage = await ChatService.createMessage(chatId, userId, message);
+            const savedMessage = await ChatService.createMessage(chatId, userId, message.trim());
 
             // Broadcast the saved message to everyone in the room
             io.to(chatId).emit('receive_message', savedMessage);
 
-            // Fetch the room details to notify the other user (recipient)
-            const room = await ChatService.getRoomById(chatId);
-            if (room) {
-                const recipientId = room.jobseekerId === userId ? room.employerId : room.jobseekerId;
-                io.to(recipientId).emit('new_message_notification', {
-                    chatId,
-                    message: savedMessage
-                });
-            }
+            // Notify the other user (recipient)
+            const recipientId = room.jobseekerId === userId ? room.employerId : room.jobseekerId;
+            io.to(recipientId).emit('new_message_notification', {
+                chatId,
+                message: savedMessage
+            });
         } catch (error) {
             console.error("Error handling send_message socket event:", error);
             socket.emit('error', { message: "Failed to send message" });
@@ -136,8 +167,9 @@ io.on('connection', (socket) => {
 
     // Typing status
     socket.on('typing', (data) => {
-        const { chatId, isTyping } = data;
-        if (!chatId) return;
+        const { chatId, isTyping } = data || {};
+        // Only relay typing status for rooms this socket was allowed to join.
+        if (!chatId || !socket.rooms.has(chatId)) return;
         socket.to(chatId).emit('user_typing', { chatId, userId, isTyping });
     });
 

@@ -41,15 +41,9 @@ const CourseEnrollmentController = {
 
     async getUserEnrollments(req, res) {
         try {
-            const { userId } = req.params;
             const { search } = req.query;
-            if (!userId) {
-                return res.status(400).json({
-                    success: false,
-                    statusCode: 400,
-                    message: "userId parameter is required"
-                });
-            }
+            // Non-admins can only list their own enrollments; :userId is ignored for them.
+            const userId = req.user.role === 'ADMIN' && req.params.userId ? req.params.userId : req.user.id;
 
             const enrollments = await CourseEnrollmentService.getUserEnrollments(userId, search);
             return res.status(200).json({
@@ -79,7 +73,7 @@ const CourseEnrollmentController = {
                 });
             }
 
-            const enrollments = await CourseEnrollmentService.getCourseEnrollments(courseId);
+            const enrollments = await CourseEnrollmentService.getCourseEnrollments(courseId, req.user);
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -88,9 +82,10 @@ const CourseEnrollmentController = {
             });
         } catch (error) {
             console.error("Error in getCourseEnrollments controller:", error);
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 500,
+                statusCode,
                 message: error.message || "Internal server error"
             });
         }
@@ -136,7 +131,7 @@ const CourseEnrollmentController = {
                 });
             }
 
-            const enrollment = await CourseEnrollmentService.updateEnrollmentStatus(id, status);
+            const enrollment = await CourseEnrollmentService.updateEnrollmentStatus(id, status, req.user);
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -145,10 +140,11 @@ const CourseEnrollmentController = {
             });
         } catch (error) {
             console.error("Error in updateEnrollmentStatus controller:", error);
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 500,
-                message: error.message || "Internal server error"
+                statusCode,
+                message: statusCode === 500 ? "Internal server error" : error.message
             });
         }
     },

@@ -1,4 +1,5 @@
 const prisma = require("../config/db")
+const { liveJobWhere } = require("../utils/jobSlots");
 
 const JobModel = {
     async createJob(data) {
@@ -28,7 +29,8 @@ const JobModel = {
                 where: {
                     id: data.jobId
                 },
-                data: { ...filteredData, adminApprovalStatus: "PENDING" }
+                // Ownership is fixed at creation; never reassign on edit.
+                data: { ...filteredData, userId: undefined, adminApprovalStatus: "PENDING" }
             })
             return { jobData: updatedJob, isUpdated: true };
         }
@@ -94,7 +96,7 @@ const JobModel = {
             ]
         };
 
-        const [jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications] = await prisma.$transaction([
+        const [jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots] = await prisma.$transaction([
             prisma.jobs.findMany({
                 where: whereCondition,
                 select: {
@@ -149,10 +151,14 @@ const JobModel = {
                         gte: new Date(new Date().setHours(0, 0, 0, 0))
                     }
                 }
+            }),
+            // Jobs currently counted against the plan's posting limit.
+            prisma.jobs.count({
+                where: liveJobWhere(userId)
             })
         ]);
 
-        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications };
+        return { jobs, totalJobs, activeJobs, pendingJobs, totalJobApplications, todaysApplications, usedJobSlots };
     },
 
     async adminApproveJob(jobId, status) {
@@ -213,6 +219,10 @@ const JobModel = {
                         { deletionReason: { not: "" } }
                     ]
                 },
+                orderBy: [
+                    { deleteRequestedOn: { sort: 'desc', nulls: 'last' } },
+                    { createdAt: 'desc' }
+                ],
                 skip,
                 take,
                 select: {
@@ -264,7 +274,8 @@ const JobModel = {
                 id: jobId
             },
             data: {
-                deletionReason: ""
+                deletionReason: "",
+                deleteRequestedOn: null
             }
         });
         return jobData;
@@ -278,7 +289,7 @@ const JobModel = {
         return updatedApplication;
     },
 
-    async listJobApplicaton(userId, page, limit, search, status, employerId) {
+    async listJobApplications(userId, page, limit, search, status, employerId) {
         const skip = page ? (page - 1) * limit : 0;
         const take = limit ? limit : 10;
 
@@ -325,7 +336,7 @@ const JobModel = {
             })
         };
 
-        const [jobAplication, count, inReviewCount, shortlistCount, rejectedCount] = await prisma.$transaction([
+        const [jobApplications, count, inReviewCount, shortlistCount, rejectedCount] = await prisma.$transaction([
             prisma.jobApplication.findMany({
                 where: whereClause,
                 include: {
@@ -375,7 +386,7 @@ const JobModel = {
                 }
             })
         ])
-        return { jobAplication, count, inReviewCount, shortlistCount, rejectedCount }
+        return { jobApplications, count, inReviewCount, shortlistCount, rejectedCount }
     },
 
 

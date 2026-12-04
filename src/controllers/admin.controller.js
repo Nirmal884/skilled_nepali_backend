@@ -68,7 +68,7 @@ const AdminDashboardController = {
 
             const { role } = req.query;
 
-            const { buffer, count, message } = await AdminDashboardService.dowloadUsersExcel(role);
+            const { buffer, count, message } = await AdminDashboardService.downloadUsersExcel(role);
 
             res.setHeader(
                 'Content-Type',

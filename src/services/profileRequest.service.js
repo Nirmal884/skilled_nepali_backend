@@ -35,19 +35,27 @@ const ProfileRequestService = {
         return await ProfileRequestModel.updateProfileRequestStatus(id, status, adminNote);
     },
 
-    async getApprovedRequestCandidates(id) {
+    async getApprovedRequestCandidates(id, viewer) {
         const request = await ProfileRequestModel.getProfileRequestById(id);
-        if (!request) {
-            throw new Error("Profile request not found");
+        // Only the employer who made the request (or an admin) may see its candidates.
+        // Return 404 rather than 403 so request ids cannot be probed.
+        const isOwner = request && viewer && request.employerId === viewer.id;
+        const isAdmin = viewer?.role === 'ADMIN';
+        if (!request || request.deletedAt || (!isOwner && !isAdmin)) {
+            const error = new Error("Profile request not found");
+            error.statusCode = 404;
+            throw error;
         }
         if (request.status !== 'APPROVED') {
-            throw new Error("Candidates can only be viewed for approved requests");
+            const error = new Error("Candidates can only be viewed for approved requests");
+            error.statusCode = 400;
+            throw error;
         }
         return await ProfileRequestModel.getMatchingCandidates(request.jobCategoryId, request.noOfCandidates);
     },
 
-    async downloadApprovedRequestCandidatesExcel(id) {
-        const candidates = await this.getApprovedRequestCandidates(id);
+    async downloadApprovedRequestCandidatesExcel(id, viewer) {
+        const candidates = await this.getApprovedRequestCandidates(id, viewer);
         const request = await ProfileRequestModel.getProfileRequestById(id);
 
         const workbook = new ExcelJS.Workbook();

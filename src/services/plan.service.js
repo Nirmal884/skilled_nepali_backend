@@ -30,6 +30,7 @@ const PlanService = {
             isActive: true,
             features: data.features,
             jobPostingLimit: data.jobPostingLimit,
+            coursePostingLimit: data.coursePostingLimit,
             featuredJobCount: data.featuredJobCount,
             hasResumeAccess: data.hasResumeAccess,
             hasDirectChat: data.hasDirectChat,

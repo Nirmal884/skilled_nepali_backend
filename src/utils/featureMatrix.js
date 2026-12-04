@@ -36,7 +36,8 @@ const getPlanLimitsForUser = async (userId, role) => {
       where: {
         userId,
         status: "ACTIVE"
-      }
+      },
+      orderBy: { createdAt: "desc" }
     });
 
     // If user has no active subscription, they are on the default free tier
@@ -84,8 +85,8 @@ const getPlanLimitsForUser = async (userId, role) => {
       ? plan.jobPostingLimit
       : DEFAULT_FREE_LIMITS.jobPostLimit;
 
-    const courseLimit = plan.jobPostingLimit !== undefined && plan.jobPostingLimit !== null
-      ? plan.jobPostingLimit
+    const courseLimit = plan.coursePostingLimit !== undefined && plan.coursePostingLimit !== null
+      ? plan.coursePostingLimit
       : DEFAULT_FREE_LIMITS.courseLimit;
 
     const hasDirectChat = Boolean(plan.hasDirectChat);

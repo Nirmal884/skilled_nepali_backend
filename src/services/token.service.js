@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
+const { getAccessSecret } = require('../config/jwt');
 const prisma = require('../config/db');
 
 const ACCESS_TOKEN_EXPIRY = '15m';
@@ -27,7 +28,7 @@ class TokenService {
     }
 
     static signAccessToken(payload) {
-        const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET;
+        const secret = getAccessSecret();
         return jwt.sign(payload, secret, { expiresIn: ACCESS_TOKEN_EXPIRY });
     }
 

@@ -1,5 +1,16 @@
 const TrainingModel = require('../models/training.model');
 const { uploadToS3 } = require('../utils/s3Uploader');
+const { parsePrice, parseSeats, resizeCourseSeats, httpError } = require('../utils/courseSeats');
+
+const isTrue = (v) => v === 'true' || v === true;
+
+// A paid course needs a price above zero; a free course never stores one.
+const resolvePrice = (isFree, rawPrice) => {
+    if (isFree) return null;
+    const price = parsePrice(rawPrice);
+    if (!price) throw httpError(400, "Price is required for a paid course");
+    return price;
+};
 
 const TrainingService = {
     async createCourse(data, files, trainingCentreId) {
@@ -20,7 +31,6 @@ const TrainingService = {
             isFree,
             price,
             seats,
-            seatsLeft,
             isCertified,
             certBody,
             topics,
@@ -54,10 +64,10 @@ const TrainingService = {
             }
         }
 
-        const parsedIsFree = isFree === 'true' || isFree === true;
-        const parsedIsCertified = isCertified === 'true' || isCertified === true;
-        const parsedSeats = parseInt(seats, 10) || 0;
-        const parsedSeatsLeft = seatsLeft ? parseInt(seatsLeft, 10) : parsedSeats;
+        const parsedIsFree = isTrue(isFree);
+        const parsedIsCertified = isTrue(isCertified);
+        const parsedSeats = parseSeats(seats ?? 0);
+        const parsedPrice = resolvePrice(parsedIsFree, price);
 
         let parsedTopics = [];
         if (topics) {
@@ -82,9 +92,10 @@ const TrainingService = {
             durationHours: durationHours || null,
             level,
             isFree: parsedIsFree,
-            price: parsedIsFree ? null : price,
+            price: parsedPrice,
             seats: parsedSeats,
-            seatsLeft: parsedSeatsLeft,
+            // A new course has no enrollments, so every seat is free. seatsLeft is never taken from input.
+            seatsLeft: parsedSeats,
             isCertified: parsedIsCertified,
             certBody: parsedIsCertified ? certBody : null,
             topics: parsedTopics,
@@ -135,7 +146,19 @@ const TrainingService = {
         };
     },
 
-    async editSelectedCourse(id, data, files) {
+    async editSelectedCourse(id, data, files, viewer) {
+        const prisma = require('../config/db');
+        const existing = await prisma.course.findFirst({
+            where: { id, deletedAt: null },
+            select: { trainingCentreId: true, isFree: true, price: true, seats: true }
+        });
+        const isAdmin = viewer?.role === 'ADMIN';
+        const isOwner = viewer?.role === 'TRAINING_CENTRE' && existing?.trainingCentreId === viewer.id;
+        // 404 (not 403) so other centres' course ids cannot be probed.
+        if (!existing || (!isAdmin && !isOwner)) {
+            throw httpError(404, "Course not found");
+        }
+
         const {
             courseName,
             description,
@@ -145,7 +168,6 @@ const TrainingService = {
             isFree,
             price,
             seats,
-            seatsLeft,
             isCertified,
             certBody,
             topics,
@@ -154,6 +176,19 @@ const TrainingService = {
             trainer,
             jobCategoryId,
         } = data;
+
+        // Validate before uploading any files.
+        const nextIsFree = isFree !== undefined ? isTrue(isFree) : existing.isFree;
+        let nextPrice;
+        if (nextIsFree) {
+            nextPrice = null;
+        } else if (price !== undefined) {
+            nextPrice = resolvePrice(false, price);
+        } else if (!existing.price) {
+            throw httpError(400, "Price is required for a paid course");
+        }
+        const nextSeats = seats !== undefined ? parseSeats(seats) : undefined;
+        // seatsLeft from the request is ignored: it is derived from enrollments.
 
         let imageUrl = undefined;
         let videoUrl = undefined;
@@ -185,10 +220,8 @@ const TrainingService = {
             ...(duration && { duration }),
             ...(durationHours !== undefined && { durationHours: durationHours || null }),
             ...(level && { level }),
-            ...(isFree !== undefined && { isFree: isFree === 'true' || isFree === true }),
-            ...(price !== undefined && { price: isFree === 'true' || isFree === true ? null : price }),
-            ...(seats !== undefined && { seats: parseInt(seats, 10) || 0 }),
-            ...(seatsLeft !== undefined && { seatsLeft: parseInt(seatsLeft, 10) || 0 }),
+            ...(isFree !== undefined && { isFree: nextIsFree }),
+            ...(nextPrice !== undefined && { price: nextPrice }),
             ...(isCertified !== undefined && { isCertified: isCertified === 'true' || isCertified === true }),
             ...(certBody !== undefined && { certBody: certBody || null }),
             ...(mode && { mode }),
@@ -211,6 +244,11 @@ const TrainingService = {
                 }
             }
             updateData.topics = parsedTopics;
+        }
+
+        // Total seats change together with seatsLeft in one conditional UPDATE (see courseSeats.js).
+        if (nextSeats !== undefined && nextSeats !== existing.seats) {
+            await prisma.$transaction((tx) => resizeCourseSeats(tx, id, nextSeats));
         }
 
         return await TrainingModel.updateCourse(id, updateData);

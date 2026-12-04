@@ -1,5 +1,24 @@
 const prisma = require("../config/db");
 const CourseEnrollmentModel = require("../models/courseEnrollment.model");
+const { holdsSeat, takeSeat, releaseSeat, httpError } = require("../utils/courseSeats");
+
+const ENROLLMENT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "COMPLETED"];
+
+// Book a seat and create the enrollment as one unit: if either fails, neither happens.
+async function createEnrollmentWithSeat(data) {
+    try {
+        return await prisma.$transaction(async (tx) => {
+            if (!(await takeSeat(tx, data.courseId))) {
+                throw httpError(400, "No seats left in this course");
+            }
+            return await tx.courseEnrollment.create({ data });
+        });
+    } catch (error) {
+        // Same user enrolling twice at once: the unique (userId, courseId) index rejects the second.
+        if (error?.code === "P2002") throw httpError(400, "User is already enrolled in this course");
+        throw error;
+    }
+}
 
 const CourseEnrollmentService = {
     async enrollInCourse(userId, courseId) {
@@ -44,45 +63,34 @@ const CourseEnrollmentService = {
             throw error;
         }
 
-        if (course.seatsLeft <= 0) {
-            const error = new Error("No seats left in this course");
-            error.statusCode = 400;
-            throw error;
-        }
-
-        const result = await prisma.$transaction(async (tx) => {
-            const enrollment = await tx.courseEnrollment.create({
-                data: {
-                    userId,
-                    courseId,
-                    fullName: user.fullName,
-                    email: user.email,
-                    phone: user.phone || "",
-                    courseName: course.courseName,
-                    status: "PENDING"
-                }
-            });
-
-            await tx.course.update({
-                where: { id: courseId },
-                data: {
-                    seatsLeft: {
-                        decrement: 1
-                    }
-                }
-            });
-
-            return enrollment;
+        return await createEnrollmentWithSeat({
+            userId,
+            courseId,
+            fullName: user.fullName,
+            email: user.email,
+            phone: user.phone || "",
+            courseName: course.courseName,
+            status: "PENDING"
         });
-
-        return result;
     },
 
     async getUserEnrollments(userId, search) {
         return await CourseEnrollmentModel.getEnrollmentsByUserId(userId, search);
     },
 
-    async getCourseEnrollments(courseId) {
+    async getCourseEnrollments(courseId, viewer) {
+        const course = await prisma.course.findFirst({
+            where: { id: courseId, deletedAt: null },
+            select: { trainingCentreId: true }
+        });
+        const isAdmin = viewer?.role === 'ADMIN';
+        const isOwner = course && viewer && course.trainingCentreId === viewer.id;
+        // 404 (not 403) so course ownership cannot be probed.
+        if (!course || (!isAdmin && !isOwner)) {
+            const error = new Error("Course not found");
+            error.statusCode = 404;
+            throw error;
+        }
         return await CourseEnrollmentModel.getEnrollmentsByCourseId(courseId);
     },
 
@@ -171,8 +179,48 @@ const CourseEnrollmentService = {
         return { enrollments, count };
     },
 
-    async updateEnrollmentStatus(id, status) {
-        return await CourseEnrollmentModel.updateEnrollmentStatus(id, status);
+    // Only the centre that owns the course (or an admin) may change an enrollment.
+    // Moving into REJECTED/CANCELLED frees the seat; moving back into a seat-holding status takes one.
+    async updateEnrollmentStatus(id, status, viewer) {
+        if (!ENROLLMENT_STATUSES.includes(status)) {
+            throw httpError(400, "Invalid enrollment status");
+        }
+        const enrollment = await prisma.courseEnrollment.findUnique({
+            where: { id },
+            select: { id: true, status: true, courseId: true, course: { select: { trainingCentreId: true } } }
+        });
+        const isAdmin = viewer?.role === "ADMIN";
+        const isOwner = viewer?.role === "TRAINING_CENTRE" && enrollment?.course?.trainingCentreId === viewer.id;
+        // 404 (not 403) so enrollment ids cannot be probed.
+        if (!enrollment || (!isAdmin && !isOwner)) {
+            throw httpError(404, "Enrollment not found");
+        }
+        if (enrollment.status === status) {
+            return await prisma.courseEnrollment.findUnique({ where: { id } });
+        }
+
+        return await prisma.$transaction(async (tx) => {
+            // Conditional on the old status, so two clicks at once cannot free or take a seat twice.
+            const { count } = await tx.courseEnrollment.updateMany({
+                where: { id, status: enrollment.status },
+                data: { status }
+            });
+            if (count !== 1) {
+                throw httpError(409, "This enrollment was changed at the same time. Please reload and try again.");
+            }
+
+            const wasHolding = holdsSeat(enrollment.status);
+            const willHold = holdsSeat(status);
+            if (!wasHolding && willHold) {
+                if (!(await takeSeat(tx, enrollment.courseId))) {
+                    throw httpError(400, "No seats left in this course");
+                }
+            } else if (wasHolding && !willHold) {
+                await releaseSeat(tx, enrollment.courseId);
+            }
+
+            return await tx.courseEnrollment.findUnique({ where: { id } });
+        });
     },
 
     async manualEnrollInCourse(studentUserId, courseId, centreId) {
@@ -223,38 +271,15 @@ const CourseEnrollmentService = {
             throw error;
         }
 
-        if (course.seatsLeft <= 0) {
-            const error = new Error("No seats left in this course");
-            error.statusCode = 400;
-            throw error;
-        }
-
-        const result = await prisma.$transaction(async (tx) => {
-            const enrollment = await tx.courseEnrollment.create({
-                data: {
-                    userId: user.id,
-                    courseId,
-                    fullName: user.fullName,
-                    email: user.email,
-                    phone: user.phone || "",
-                    courseName: course.courseName,
-                    status: "APPROVED"
-                }
-            });
-
-            await tx.course.update({
-                where: { id: courseId },
-                data: {
-                    seatsLeft: {
-                        decrement: 1
-                    }
-                }
-            });
-
-            return enrollment;
+        return await createEnrollmentWithSeat({
+            userId: user.id,
+            courseId,
+            fullName: user.fullName,
+            email: user.email,
+            phone: user.phone || "",
+            courseName: course.courseName,
+            status: "APPROVED"
         });
-
-        return result;
     }
 };
 

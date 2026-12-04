@@ -163,7 +163,7 @@ model Jobs {
   isAdminApprovedDeletion Boolean             @default(false)
   adminApprovalStatus     AdminApprovalStatus @default(PENDING)
   deletionReason          String?             @default("")
-  deleteRequestedOn       DateTime?           @default(now())
+  deleteRequestedOn       DateTime? // set only when the employer requests deletion
   adminApprovedOn         DateTime?
   jobApplications         JobApplication[]
   createdAt               DateTime            @default(now())
@@ -254,7 +254,7 @@ model NewsLetter {
 
 model Subscriptions {
   id                String     @id @default(uuid())
-  userId            String     @unique
+  userId            String
   razorpaySubId     String     @unique
   planId            String
   planType          PlanType
@@ -267,8 +267,12 @@ model Subscriptions {
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planDetails Plan @relation(fields: [planId], references: [razorpayPlanId],onDelete: Cascade)
+  // Restrict: a plan that any subscription (current or past) uses cannot be deleted; deactivate it instead.
+  planDetails Plan @relation(fields: [planId], references: [razorpayPlanId], onDelete: Restrict)
 
+  // One row per subscription attempt, so a user keeps their history.
+  @@index([userId, status])
+  @@index([userId, createdAt])
   @@map("subscriptions")
 }
 
@@ -286,6 +290,7 @@ model Plan {
   isActive                   Boolean  @default(true)
   features                   String[]
   jobPostingLimit            Int      @default(5)
+  coursePostingLimit         Int      @default(5)
   featuredJobCount           Int      @default(1)
   hasResumeAccess            Boolean  @default(false)
   hasDirectChat              Boolean  @default(false)
@@ -308,9 +313,9 @@ model Course {
   durationHours String?
   level         String
   isFree        Boolean   @default(false)
-  price         String?
+  price         Int? // whole NPR; null for free courses
   seats         Int
-  seatsLeft     Int
+  seatsLeft     Int // kept in step with enrollments by src/utils/courseSeats.js; never set from input
   isCertified   Boolean   @default(false)
   certBody      String?
   topics        String[]

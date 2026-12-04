@@ -1,5 +1,6 @@
 const prisma = require("../config/db");
 const { getPlanLimitsForUser } = require("../utils/featureMatrix");
+const { liveJobWhere } = require("../utils/jobSlots");
 
 const checkSubscriptionFeature = (featureName) => {
     return async (req, res, next) => {
@@ -43,9 +44,18 @@ const checkPostingLimit = (postType) => {
                 return next();
             }
 
-            // If editing an existing job or course, do not enforce new post limit
-            if (req.body?.jobId || req.body?.courseId || req.params?.id) {
-                return next();
+            // Editing a job that already holds a slot does not use a new one. Only skip the
+            // limit when jobId is a live job owned by this user. Editing an expired or
+            // rejected job re-submits it, so it must fit within the limit like a new post.
+            // Courses are never edited through the create route.
+            if (postType === 'job' && req.body?.jobId) {
+                const ownedJob = await prisma.jobs.findFirst({
+                    where: { ...liveJobWhere(userId), id: String(req.body.jobId) },
+                    select: { id: true }
+                });
+                if (ownedJob) {
+                    return next();
+                }
             }
 
             // Fetch limits dynamically from Plan table in DB
@@ -53,15 +63,16 @@ const checkPostingLimit = (postType) => {
             const limit = postType === 'job' ? limits.jobPostLimit : limits.courseLimit;
 
             if (postType === 'job') {
+                // Only live jobs count; expired, rejected and deleted ones free their slot.
                 const jobCount = await prisma.jobs.count({
-                    where: { userId, deletedAt: null }
+                    where: liveJobWhere(userId)
                 });
                 if (jobCount >= limit) {
                     return res.status(403).json({
                         success: false,
                         statusCode: 403,
                         code: "POST_LIMIT_EXCEEDED",
-                        message: `You have reached your limit of ${limit} job post(s). Upgrade your plan to post more.`
+                        message: `You have reached your limit of ${limit} active job post(s). Wait for a job to expire, remove one, or upgrade your plan to post more.`
                     });
                 }
             } else if (postType === 'course') {

@@ -3,6 +3,8 @@ const JobCategoryController = require('../controllers/jobCategory.controller');
 const ApplicantTypeController = require('../controllers/applicantType.controller');
 const { upload, audioUpload } = require('../middleware/multer');
 const UserController = require('../controllers/user.controller');
+const { requireApproved } = require('../middleware/approval.middleware');
+const { deprecated } = require('../middleware/deprecation.middleware');
 const { loginLimiter, otpSendLimiter, otpVerifyLimiter, passwordResetLimiter, aiVoiceRateLimiter, aiParseLimit, aiRefineLimit } = require('../middleware/ratelimiter');
 const { authenticate, optionalAuthenticate, authorize, blockImpersonatedSession } = require('../middleware/auth.middleware');
 const ImpersonationController = require('../controllers/impersonation.controller');
@@ -54,16 +56,16 @@ router.delete("/delete-user/:id", authenticate, authorize('ADMIN'), UserControll
 router.get("/get-user-profile/:id", authenticate, UserController.getUserProfile);
 router.put("/update-profile/:id", authenticate, UserController.updateProfile);
 router.post("/create-or-update-experience/:id", authenticate, UserController.createOrUpdateExperience);
-router.post("/delete-experience/:id", authenticate, UserController.deleteExperience);
+router.post("/delete-experience/:id", deprecated('/api/v2/me/experiences/:id (DELETE)'), authenticate, UserController.deleteExperience);
 router.post("/create-or-update-education/:id", authenticate, UserController.createOrUpdateEducation);
-router.post("/delete-education/:id", authenticate, UserController.deleteEducation);
+router.post("/delete-education/:id", deprecated('/api/v2/me/educations/:id (DELETE)'), authenticate, UserController.deleteEducation);
 router.post("/create-or-update-certification/:id", authenticate, UserController.createOrUpdateCertification);
-router.post("/delete-certification/:id", authenticate, UserController.deleteCertification);
-router.post("/clear-resume", authenticate, UserController.clearResume);
+router.post("/delete-certification/:id", deprecated('/api/v2/me/certifications/:id (DELETE)'), authenticate, UserController.deleteCertification);
+router.post("/clear-resume", deprecated('/api/v2/me/resume (DELETE)'), authenticate, UserController.clearResume);
 
 // skills section
 router.post("/create-skills", authenticate, SkillsController.createSkills);
-router.post("/delete-skill/:id", authenticate, authorize('ADMIN'), SkillsController.deleteSkill);
+router.post("/delete-skill/:id", deprecated('/api/v2/skills/:id (DELETE)'), authenticate, authorize('ADMIN'), SkillsController.deleteSkill);
 router.get("/get-all-skills", authenticate, SkillsController.getAllSkills);
 
 // testimonials section 
@@ -87,27 +89,27 @@ router.get('/get-countries', JobCategoryController.getCountries);
 router.get('/get-applicant-type', ApplicantTypeController.getApplicantTypes)
 
 // job routes
-router.post('/create-job', authenticate, checkPostingLimit('job'), JobController.createJob)
-router.get('/get-all-jobs', authenticate, JobController.listAllJobs)
-router.get('/get-job-for-dashboard', authenticate, JobController.listJobForDashboard)
-router.get('/get-job/:id', authenticate, JobController.getJobById)
+router.post('/create-job', authenticate, requireApproved, authorize('EMPLOYER', 'ADMIN'), checkPostingLimit('job'), JobController.createJob)
+router.get('/get-all-jobs', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.listAllJobs)
+router.get('/get-job-for-dashboard', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.listJobForDashboard)
+router.get('/get-job/:id', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.getJobById)
 router.post('/admin-approve-job', authenticate, authorize('ADMIN'), JobController.adminApproveJob)
-router.post('/delete-job-request', authenticate, JobController.deleteJobRequest)
+router.post('/delete-job-request', deprecated('/api/v2/jobs/:id/deletion-request (POST)'), authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.deleteJobRequest)
 router.get('/list-delete-requested-jobs', authenticate, authorize('ADMIN'), JobController.listDeleteRequestedJobs)
 router.post('/approve-job-deletion', authenticate, authorize('ADMIN'), JobController.approveDeletion)
-router.post('/cancel-job-deletion-request', authenticate, authorize('ADMIN'), JobController.cancelDeletionRequest)
+router.post('/cancel-job-deletion-request', deprecated('/api/v2/jobs/:id/deletion-request (DELETE)'), authenticate, authorize('ADMIN'), JobController.cancelDeletionRequest)
 router.get('/list-all-verified-jobs', optionalAuthenticate, JobController.listAllApprovedJobs)
 router.get('/fetch-job-by-id/:jobId', optionalAuthenticate, JobController.fetchJobById)
 router.post('/apply-job', authenticate, authorize('JOBSEEKER'), JobController.applyJob)
-router.get('/list-applied-jobs', authenticate, JobController.listJobApplicaton)
-router.get('/download-applied-jobs-excel', authenticate, checkSubscriptionFeature('hasExcelDownloads'), JobController.downloadAppliedJobsExcel)
-router.patch('/update-job-status', authenticate, JobController.updateJobApplicationStatus)
+router.get('/list-applied-jobs', deprecated('/api/v2/job-applications'), authenticate, requireApproved, JobController.listJobApplications)
+router.get('/download-applied-jobs-excel', deprecated('/api/v2/job-applications/export'), authenticate, requireApproved, checkSubscriptionFeature('hasExcelDownloads'), JobController.downloadAppliedJobsExcel)
+router.patch('/update-job-status', deprecated('/api/v2/job-applications/:id/status (PATCH)'), authenticate, requireApproved, authorize('EMPLOYER', 'ADMIN'), JobController.updateJobApplicationStatus)
 
 // admin router
 router.get('/get-admin-dashboard-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getAdminDashboardStats)
 router.get('/get-user-growth-graph-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getUserGrowthGraphStats)
 router.get('/get-total-applications-graph-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getTotalApplicationsGraphStats)
-router.get('/download-all-users-excel', authenticate, authorize('ADMIN'), AdminDashboardController.downloadUsersExcel)
+router.get('/download-all-users-excel', deprecated('/api/v2/admin/users/export'), authenticate, authorize('ADMIN'), AdminDashboardController.downloadUsersExcel)
 
 // news letter router
 router.post('/subscribe', NewsLetterController.subscribe)
@@ -131,14 +133,14 @@ router.get('/get-user-subscriptions',authenticate,authorize('ADMIN'),PlanControl
 
 //course&training
 router.get('/get-training-centre-dashboard-data', authenticate, TrainingController.getTrainingCentreDashboardData)
-router.post('/create-course', authenticate, checkPostingLimit('course'), upload.fields([
+router.post('/create-course', authenticate, requireApproved, authorize('TRAINING_CENTRE'), checkPostingLimit('course'), upload.fields([
     { name: 'image', maxCount: 1 },
     { name: 'videoUrl', maxCount: 1 }
 ]), TrainingController.createCourse)
 router.get('/get-courses', authenticate, TrainingController.getAllCourses)
 router.get('/get-courses-dropdown', authenticate, TrainingController.getCoursesDropdown)
 router.get('/get-all-course-list', TrainingController.getAllCoursesList)
-router.put('/edit-selected-course/:id', authenticate, upload.fields([
+router.put('/edit-selected-course/:id', authenticate, requireApproved, upload.fields([
     { name: 'image', maxCount: 1 },
     { name: 'videoUrl', maxCount: 1 }
 ]), TrainingController.editSelectedCourse)
@@ -152,14 +154,14 @@ router.get('/get-training-centre-details/:id', TrainingController.getTrainingCen
 // course enrollment routes
 router.post('/enroll-course', authenticate, authorize('JOBSEEKER'), CourseEnrollmentController.enrollInCourse)
 router.post('/course-enquiry', TrainingController.courseEnquiry)
-router.get('/get-course-enquiries', authenticate, authorize('TRAINING_CENTRE'), TrainingController.getCourseEnquiries)
-router.put('/update-course-enquiry-status/:id', authenticate, authorize('TRAINING_CENTRE'), TrainingController.updateCourseEnquiryStatus)
-router.get('/user-enrollments/:userId', CourseEnrollmentController.getUserEnrollments)
-router.get('/course-enrollments/:courseId', CourseEnrollmentController.getCourseEnrollments)
-router.get('/centre-enrollments', authenticate, authorize('TRAINING_CENTRE'), CourseEnrollmentController.getCentreEnrollments)
+router.get('/get-course-enquiries', authenticate, requireApproved, authorize('TRAINING_CENTRE'), TrainingController.getCourseEnquiries)
+router.put('/update-course-enquiry-status/:id', authenticate, requireApproved, authorize('TRAINING_CENTRE'), TrainingController.updateCourseEnquiryStatus)
+router.get('/user-enrollments/:userId', authenticate, CourseEnrollmentController.getUserEnrollments)
+router.get('/course-enrollments/:courseId', authenticate, requireApproved, authorize('TRAINING_CENTRE', 'ADMIN'), CourseEnrollmentController.getCourseEnrollments)
+router.get('/centre-enrollments', authenticate, requireApproved, authorize('TRAINING_CENTRE'), CourseEnrollmentController.getCentreEnrollments)
 router.get('/admin-course-enrollments', authenticate, authorize('ADMIN'), CourseEnrollmentController.getAdminCourseEnrollments)
-router.put('/enrollment-status/:id', authenticate, CourseEnrollmentController.updateEnrollmentStatus)
-router.post('/manual-enroll-course', authenticate, authorize('TRAINING_CENTRE'), CourseEnrollmentController.manualEnrollInCourse)
+router.put('/enrollment-status/:id', authenticate, requireApproved, CourseEnrollmentController.updateEnrollmentStatus)
+router.post('/manual-enroll-course', authenticate, requireApproved, authorize('TRAINING_CENTRE'), CourseEnrollmentController.manualEnrollInCourse)
 
 // chatbot route
 router.post('/chat', AIController.handleChat);
@@ -167,7 +169,7 @@ router.post('/chat', AIController.handleChat);
 
 router.post('/voice-to-text', audioUpload.single('audio'), aiVoiceRateLimiter, AIController.voiceToText);
 router.post('/parse-resume-json', authenticate, aiParseLimit, authorize('JOBSEEKER'), AIController.parseResumeJson);
-router.post('/refine-job-description', authenticate, aiRefineLimit, authorize('EMPLOYER', 'ADMIN'), AIController.refineJobDescription);
+router.post('/refine-job-description', authenticate, requireApproved, aiRefineLimit, authorize('EMPLOYER', 'ADMIN'), AIController.refineJobDescription);
 
 router.post("/upload-business-document", authenticate, upload.fields([{ name: 'businessDocument', maxCount: 1 }]), UserController.uploadBusinessDocument);
 router.put("/admin/verify-user/:id", authenticate, authorize('ADMIN'), UserController.adminVerifyUser);
@@ -177,15 +179,15 @@ router.post('/admin/impersonate', authenticate, authorize('ADMIN'), Impersonatio
 router.post('/admin/stop-impersonation', authenticate, ImpersonationController.stopImpersonating);
 
 // Profile Request routes
-router.post('/profile-requests', authenticate, authorize('EMPLOYER'), ProfileRequestController.createProfileRequest);
+router.post('/profile-requests', authenticate, requireApproved, authorize('EMPLOYER'), ProfileRequestController.createProfileRequest);
 router.get('/profile-requests/employer', authenticate, authorize('EMPLOYER'), ProfileRequestController.getEmployerProfileRequests);
 router.get('/profile-requests/admin', authenticate, authorize('ADMIN'), ProfileRequestController.getAdminProfileRequests);
 router.put('/profile-requests/:id/status', authenticate, authorize('ADMIN'), ProfileRequestController.updateProfileRequestStatus);
-router.get('/profile-requests/:id/candidates', authenticate, ProfileRequestController.getApprovedRequestCandidates);
-router.get('/profile-requests/:id/candidates/download', authenticate, checkSubscriptionFeature('hasExcelDownloads'), ProfileRequestController.downloadApprovedRequestCandidatesExcel);
+router.get('/profile-requests/:id/candidates', authenticate, requireApproved, authorize('EMPLOYER', 'ADMIN'), ProfileRequestController.getApprovedRequestCandidates);
+router.get('/profile-requests/:id/candidates/download', authenticate, requireApproved, authorize('EMPLOYER', 'ADMIN'), checkSubscriptionFeature('hasExcelDownloads'), ProfileRequestController.downloadApprovedRequestCandidatesExcel);
 
 // Chat routes
-router.post('/chat/room', authenticate, checkSubscriptionFeature('hasDirectChat'), ChatController.getOrCreateRoom);
+router.post('/chat/room', authenticate, requireApproved, checkSubscriptionFeature('hasDirectChat'), ChatController.getOrCreateRoom);
 router.get('/chat/rooms', authenticate, ChatController.getUserRooms);
 router.get('/chat/rooms/:roomId/messages', authenticate, ChatController.getRoomMessages);
 
@@ -213,7 +215,7 @@ router.delete('/admin/orientation-centres/:id', authenticate, authorize('ADMIN')
 
 // Ticketing System routes
 router.get('/tickets/categories', TicketController.getCategories);
-router.get('/tickets/stats', authenticate, TicketController.getTicketStats);
+router.get('/tickets/stats', authenticate, authorize('ADMIN'), TicketController.getTicketStats);
 router.post('/tickets', authenticate, TicketController.createTicket);
 router.get('/tickets', authenticate, TicketController.listTickets);
 router.get('/tickets/:id', authenticate, TicketController.getTicketDetails);

@@ -1,4 +1,6 @@
 const UserModel = require("../models/user.model");
+const ProfileRequestModel = require("../models/profileRequest.model");
+const prisma = require("../config/db");
 const { uploadToS3 } = require("../utils/s3Uploader");
 const bcrypt = require("bcryptjs");
 const jwt = require('jsonwebtoken');
@@ -66,7 +68,7 @@ const UserService = {
         await sendMailToAdminWhenNewUserCreated(userData);
         return { userData, message: "User created successfully" };
     },
-    async login(email, passowrd, { userAgent = '', ipAddress = '' } = {}) {
+    async login(email, password, { userAgent = '', ipAddress = '' } = {}) {
 
         const user = await UserModel.findUserByEmail(email);
         if (!user) {
@@ -75,7 +77,7 @@ const UserService = {
             throw error;
         }
 
-        const isPasswordMatch = await bcrypt.compare(passowrd, user.password);
+        const isPasswordMatch = await bcrypt.compare(password, user.password);
         if (!isPasswordMatch) {
             const error = new Error("Invalid Credentials")
             error.statusCode = 401;
@@ -199,6 +201,14 @@ const UserService = {
     async deleteUser(userId) {
         const deletedUser = await UserModel.deleteUser(userId);
         await TokenService.revokeAllUserTokens(userId);
+        // Drop any open chat sockets. Every socket joins a room named after its user id.
+        // Required lazily: app.js loads the routes that load this service.
+        try {
+            const { io } = require('../app');
+            io?.in(userId).disconnectSockets(true);
+        } catch (err) {
+            console.error('Could not disconnect sockets for deleted user', userId, err.message);
+        }
         return { deletedUser, message: "User deleted successfully" };
     },
 
@@ -261,8 +271,8 @@ const UserService = {
         return { user, message: "User profile fetched successfully" };
     },
 
-    async updateProfile(userId, data) {
-        await UserModel.updateProfile(userId, data);
+    async updateProfile(userId, data, { isAdmin = false } = {}) {
+        await UserModel.updateProfile(userId, data, { isAdmin });
         const userProfile = await UserModel.getUserProfile(userId);
         if (userProfile) {
             const { limits, planType, planName } = await getPlanLimitsForUser(userId, userProfile.role);
@@ -310,29 +320,58 @@ const UserService = {
         }
         return { updatedUser: userProfile, message: "Profile updated successfully" };
     },
-    async createOrUpdateExperience(userId, data) {
-        const experience = await UserModel.createOrUpdateExperience(userId, data);
+    async createOrUpdateExperience(userId, data, ownerId = null) {
+        const experience = await UserModel.createOrUpdateExperience(userId, data, ownerId);
         return { experience, message: "Experience created or updated successfully" };
     },
-    async deleteExperience(experienceId) {
-        const deletedExperience = await UserModel.deleteExperience(experienceId);
+    async deleteExperience(experienceId, ownerId = null) {
+        const deletedExperience = await UserModel.deleteExperience(experienceId, ownerId);
         return { deletedExperience, message: "Experience deleted successfully" };
     },
-    async createOrUpdateEducation(userId, data) {
-        const education = await UserModel.createOrUpdateEducation(userId, data);
+    async createOrUpdateEducation(userId, data, ownerId = null) {
+        const education = await UserModel.createOrUpdateEducation(userId, data, ownerId);
         return { education, message: "Education details created or updated successfully" };
     },
-    async deleteEducation(educationId) {
-        const deletedEducation = await UserModel.deleteEducation(educationId);
+    async deleteEducation(educationId, ownerId = null) {
+        const deletedEducation = await UserModel.deleteEducation(educationId, ownerId);
         return { deletedEducation, message: "Education details deleted successfully" };
     },
-    async createOrUpdateCertification(userId, data) {
-        const certification = await UserModel.createOrUpdateCertification(userId, data);
+    async createOrUpdateCertification(userId, data, ownerId = null) {
+        const certification = await UserModel.createOrUpdateCertification(userId, data, ownerId);
         return { certification, message: "Certification Created or Updated successfully" }
     },
-    async deleteCertification(certificationId) {
-        const deletedCertification = await UserModel.deleteCertification(certificationId);
+    async deleteCertification(certificationId, ownerId = null) {
+        const deletedCertification = await UserModel.deleteCertification(certificationId, ownerId);
         return { deletedCertification, message: "Certification deleted successfully" };
+    },
+
+    /**
+     * Who may read a full user profile:
+     *  - the user themselves
+     *  - admins
+     *  - an employer, for a jobseeker who applied to one of their jobs or who
+     *    appears in one of their APPROVED profile requests
+     */
+    async canViewProfile(viewer, targetUserId) {
+        if (!viewer || !targetUserId) return false;
+        if (viewer.id === targetUserId) return true;
+        if (viewer.role === 'ADMIN') return true;
+        if (viewer.role !== 'EMPLOYER') return false;
+
+        const applied = await prisma.jobApplication.count({
+            where: { userId: targetUserId, job: { userId: viewer.id } }
+        });
+        if (applied > 0) return true;
+
+        const approvedRequests = await prisma.profileRequest.findMany({
+            where: { employerId: viewer.id, status: 'APPROVED', deletedAt: null },
+            select: { jobCategoryId: true, noOfCandidates: true }
+        });
+        for (const request of approvedRequests) {
+            const candidates = await ProfileRequestModel.getMatchingCandidates(request.jobCategoryId, request.noOfCandidates);
+            if (candidates.some((candidate) => candidate.id === targetUserId)) return true;
+        }
+        return false;
     },
 
     async listAllUsersForDropdown(page, limit, role, includeId = false) {

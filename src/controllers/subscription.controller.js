@@ -38,6 +38,7 @@ const SubscriptionController = {
                 throw new Error("Please provide subscription ID");
             }
             const updatedSub = await SubscriptionService.verifySubscription({
+                userId: req.user?.id,
                 razorpay_subscription_id,
                 razorpay_payment_id,
                 razorpay_signature
@@ -149,9 +150,10 @@ const SubscriptionController = {
             });
         } catch (error) {
             console.error("verify upgrade error:", error);
-            return res.status(400).json({
+            const statusCode = error.statusCode || 400;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 400,
+                statusCode,
                 message: error.message || "Failed to verify upgrade",
                 error: error.message
             });
