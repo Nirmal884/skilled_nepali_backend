@@ -286,6 +286,7 @@ model Plan {
   isActive                   Boolean  @default(true)
   features                   String[]
   jobPostingLimit            Int      @default(5)
+  coursePostingLimit         Int      @default(5)
   featuredJobCount           Int      @default(1)
   hasResumeAccess            Boolean  @default(false)
   hasDirectChat              Boolean  @default(false)

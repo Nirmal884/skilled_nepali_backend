@@ -84,8 +84,8 @@ const getPlanLimitsForUser = async (userId, role) => {
       ? plan.jobPostingLimit
       : DEFAULT_FREE_LIMITS.jobPostLimit;
 
-    const courseLimit = plan.jobPostingLimit !== undefined && plan.jobPostingLimit !== null
-      ? plan.jobPostingLimit
+    const courseLimit = plan.coursePostingLimit !== undefined && plan.coursePostingLimit !== null
+      ? plan.coursePostingLimit
       : DEFAULT_FREE_LIMITS.courseLimit;
 
     const hasDirectChat = Boolean(plan.hasDirectChat);

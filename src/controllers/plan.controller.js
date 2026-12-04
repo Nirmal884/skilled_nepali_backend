@@ -14,6 +14,7 @@ const PlanController = {
                 forRole,
                 features,
                 jobPostingLimit,
+                coursePostingLimit,
                 featuredJobCount,
                 hasResumeAccess,
                 hasDirectChat,
@@ -59,6 +60,16 @@ const PlanController = {
                 });
             }
 
+            for (const [field, value] of [["jobPostingLimit", jobPostingLimit], ["coursePostingLimit", coursePostingLimit]]) {
+                if (value !== undefined && (!Number.isInteger(Number(value)) || Number(value) < 0)) {
+                    return res.status(400).json({
+                        success: false,
+                        statusCode: 400,
+                        message: `${field} must be a whole number of 0 or more`
+                    });
+                }
+            }
+
             const createdPlan = await PlanService.createPlan({
                 name,
                 description,
@@ -69,6 +80,7 @@ const PlanController = {
                 forRole: resolvedRole,
                 features: Array.isArray(features) ? features : [],
                 jobPostingLimit: jobPostingLimit !== undefined ? Number(jobPostingLimit) : 5,
+                coursePostingLimit: coursePostingLimit !== undefined ? Number(coursePostingLimit) : 5,
                 featuredJobCount: featuredJobCount !== undefined ? Number(featuredJobCount) : 1,
                 hasResumeAccess: hasResumeAccess === true || hasResumeAccess === "true",
                 hasDirectChat: hasDirectChat === true || hasDirectChat === "true",
