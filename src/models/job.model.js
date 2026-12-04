@@ -28,7 +28,8 @@ const JobModel = {
                 where: {
                     id: data.jobId
                 },
-                data: { ...filteredData, adminApprovalStatus: "PENDING" }
+                // Ownership is fixed at creation; never reassign on edit.
+                data: { ...filteredData, userId: undefined, adminApprovalStatus: "PENDING" }
             })
             return { jobData: updatedJob, isUpdated: true };
         }

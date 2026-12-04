@@ -3,6 +3,7 @@ const cors = require('cors')
 const http = require('http');
 const cookieParser = require('cookie-parser')
 const jwt = require('jsonwebtoken')
+const { getAccessSecret } = require('./config/jwt')
 const ChatService = require('./services/chat.service')
 const publicRoutes = require('./routes/publicRoutes')
 const webhookRoutes = require('./routes/webhookRoutes')
@@ -85,7 +86,7 @@ io.use((socket, next) => {
             return next(new Error('Authentication failed: Token not found'));
         }
 
-        const decoded = jwt.verify(token, process.env.JWT_SECRET || 'your-default-secret');
+        const decoded = jwt.verify(token, getAccessSecret());
         socket.user = decoded;
         next();
     } catch (error) {
@@ -101,33 +102,57 @@ io.on('connection', (socket) => {
     // Users join their personal room for custom/general real-time notifications
     socket.join(userId);
 
+    // Only the jobseeker or employer of a room may use it.
+    const isRoomMember = async (chatId) => {
+        if (!chatId || typeof chatId !== 'string') return null;
+        const room = await ChatService.getRoomById(chatId);
+        if (!room || (room.jobseekerId !== userId && room.employerId !== userId)) return null;
+        return room;
+    };
+
     // Joining a specific chat room
-    socket.on('join_chat', (chatId) => {
-        socket.join(chatId);
-        console.log(`User ${userId} joined chat room ${chatId}`);
+    socket.on('join_chat', async (chatId) => {
+        try {
+            const room = await isRoomMember(chatId);
+            if (!room) {
+                socket.emit('error', { message: "Chat room not found" });
+                return;
+            }
+            socket.join(chatId);
+        } catch (error) {
+            console.error("Error handling join_chat socket event:", error);
+            socket.emit('error', { message: "Failed to join chat" });
+        }
     });
 
     // Sending a message
     socket.on('send_message', async (data) => {
-        const { chatId, message } = data;
-        if (!chatId || !message) return;
+        const { chatId, message } = data || {};
+        if (!chatId || typeof message !== 'string' || !message.trim()) return;
+        if (message.length > 5000) {
+            socket.emit('error', { message: "Message is too long" });
+            return;
+        }
 
         try {
+            const room = await isRoomMember(chatId);
+            if (!room) {
+                socket.emit('error', { message: "Chat room not found" });
+                return;
+            }
+
             // Persist the message using ChatService
-            const savedMessage = await ChatService.createMessage(chatId, userId, message);
+            const savedMessage = await ChatService.createMessage(chatId, userId, message.trim());
 
             // Broadcast the saved message to everyone in the room
             io.to(chatId).emit('receive_message', savedMessage);
 
-            // Fetch the room details to notify the other user (recipient)
-            const room = await ChatService.getRoomById(chatId);
-            if (room) {
-                const recipientId = room.jobseekerId === userId ? room.employerId : room.jobseekerId;
-                io.to(recipientId).emit('new_message_notification', {
-                    chatId,
-                    message: savedMessage
-                });
-            }
+            // Notify the other user (recipient)
+            const recipientId = room.jobseekerId === userId ? room.employerId : room.jobseekerId;
+            io.to(recipientId).emit('new_message_notification', {
+                chatId,
+                message: savedMessage
+            });
         } catch (error) {
             console.error("Error handling send_message socket event:", error);
             socket.emit('error', { message: "Failed to send message" });
@@ -136,8 +161,9 @@ io.on('connection', (socket) => {
 
     // Typing status
     socket.on('typing', (data) => {
-        const { chatId, isTyping } = data;
-        if (!chatId) return;
+        const { chatId, isTyping } = data || {};
+        // Only relay typing status for rooms this socket was allowed to join.
+        if (!chatId || !socket.rooms.has(chatId)) return;
         socket.to(chatId).emit('user_typing', { chatId, userId, isTyping });
     });
 

@@ -87,12 +87,12 @@ router.get('/get-countries', JobCategoryController.getCountries);
 router.get('/get-applicant-type', ApplicantTypeController.getApplicantTypes)
 
 // job routes
-router.post('/create-job', authenticate, checkPostingLimit('job'), JobController.createJob)
-router.get('/get-all-jobs', authenticate, JobController.listAllJobs)
-router.get('/get-job-for-dashboard', authenticate, JobController.listJobForDashboard)
-router.get('/get-job/:id', authenticate, JobController.getJobById)
+router.post('/create-job', authenticate, authorize('EMPLOYER', 'ADMIN'), checkPostingLimit('job'), JobController.createJob)
+router.get('/get-all-jobs', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.listAllJobs)
+router.get('/get-job-for-dashboard', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.listJobForDashboard)
+router.get('/get-job/:id', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.getJobById)
 router.post('/admin-approve-job', authenticate, authorize('ADMIN'), JobController.adminApproveJob)
-router.post('/delete-job-request', authenticate, JobController.deleteJobRequest)
+router.post('/delete-job-request', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.deleteJobRequest)
 router.get('/list-delete-requested-jobs', authenticate, authorize('ADMIN'), JobController.listDeleteRequestedJobs)
 router.post('/approve-job-deletion', authenticate, authorize('ADMIN'), JobController.approveDeletion)
 router.post('/cancel-job-deletion-request', authenticate, authorize('ADMIN'), JobController.cancelDeletionRequest)
@@ -101,7 +101,7 @@ router.get('/fetch-job-by-id/:jobId', optionalAuthenticate, JobController.fetchJ
 router.post('/apply-job', authenticate, authorize('JOBSEEKER'), JobController.applyJob)
 router.get('/list-applied-jobs', authenticate, JobController.listJobApplicaton)
 router.get('/download-applied-jobs-excel', authenticate, checkSubscriptionFeature('hasExcelDownloads'), JobController.downloadAppliedJobsExcel)
-router.patch('/update-job-status', authenticate, JobController.updateJobApplicationStatus)
+router.patch('/update-job-status', authenticate, authorize('EMPLOYER', 'ADMIN'), JobController.updateJobApplicationStatus)
 
 // admin router
 router.get('/get-admin-dashboard-stats', authenticate, authorize('ADMIN'), AdminDashboardController.getAdminDashboardStats)
@@ -213,7 +213,7 @@ router.delete('/admin/orientation-centres/:id', authenticate, authorize('ADMIN')
 
 // Ticketing System routes
 router.get('/tickets/categories', TicketController.getCategories);
-router.get('/tickets/stats', authenticate, TicketController.getTicketStats);
+router.get('/tickets/stats', authenticate, authorize('ADMIN'), TicketController.getTicketStats);
 router.post('/tickets', authenticate, TicketController.createTicket);
 router.get('/tickets', authenticate, TicketController.listTickets);
 router.get('/tickets/:id', authenticate, TicketController.getTicketDetails);

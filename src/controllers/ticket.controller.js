@@ -1,5 +1,22 @@
 const TicketService = require('../services/ticket.service');
 
+const isAdmin = (req) => req.user?.role === 'ADMIN';
+const actorNameOf = (req) => req.user?.name || req.user?.fullName || (isAdmin(req) ? 'Support Agent' : 'User');
+const sameEmail = (a, b) => Boolean(a && b && a.trim().toLowerCase() === b.trim().toLowerCase());
+// Statuses a ticket owner may set (reopen or mark resolved/closed). Everything else is admin-only.
+const USER_SETTABLE_STATUSES = ['IN_PROGRESS', 'RESOLVED', 'CLOSED'];
+
+// Loads a ticket the caller may access: admins see any ticket, users only tickets filed with their email.
+// Returns null (treated as 404) otherwise, so other users' ticket ids cannot be probed.
+const loadAccessibleTicket = async (req, idOrNumber, { includeInternal = false } = {}) => {
+  const ticket = await TicketService.getTicketById(idOrNumber, { includeInternal: includeInternal && isAdmin(req) });
+  if (!ticket) return null;
+  if (isAdmin(req) || sameEmail(ticket.email, req.user?.email)) return ticket;
+  return null;
+};
+
+const notFound = (res) => res.status(404).json({ success: false, statusCode: 404, message: 'Ticket not found' });
+
 const TicketController = {
   async getCategories(req, res) {
     try {
@@ -22,7 +39,14 @@ const TicketController = {
 
   async createTicket(req, res) {
     try {
-      const ticket = await TicketService.createTicket(req.body);
+      const data = { ...req.body };
+      if (!isAdmin(req)) {
+        // Users always file tickets as themselves.
+        data.email = req.user.email;
+        data.userType = req.user.role;
+        data.name = data.name || req.user.name;
+      }
+      const ticket = await TicketService.createTicket(data);
       return res.status(201).json({
         success: true,
         statusCode: 201,
@@ -42,7 +66,13 @@ const TicketController = {
 
   async listTickets(req, res) {
     try {
-      const result = await TicketService.listTickets(req.query);
+      const query = { ...req.query };
+      if (!isAdmin(req)) {
+        // Non-admins only ever see their own tickets.
+        query.email = req.user.email;
+        delete query.scope;
+      }
+      const result = await TicketService.listTickets(query);
       return res.status(200).json({
         success: true,
         statusCode: 200,
@@ -67,7 +97,8 @@ const TicketController = {
     try {
       const { id } = req.params;
       const includeInternal = req.query.includeInternal === 'true' || req.query.scope === 'admin';
-      const ticket = await TicketService.getTicketById(id, { includeInternal });
+      // Internal notes are only ever returned to admins.
+      const ticket = await loadAccessibleTicket(req, id, { includeInternal });
 
       if (!ticket) {
         return res.status(404).json({
@@ -96,8 +127,26 @@ const TicketController = {
   async updateTicket(req, res) {
     try {
       const { id } = req.params;
-      const actorName = req.body.actorName || (req.user ? (req.user.fullName || req.user.name || 'Support Agent') : 'Support Agent');
-      const updatedTicket = await TicketService.updateTicket(id, req.body, actorName);
+      const ticket = await loadAccessibleTicket(req, id);
+      if (!ticket) return notFound(res);
+
+      // Actor comes from the session, never from the request body.
+      const actorName = actorNameOf(req);
+      let updates = req.body;
+      if (!isAdmin(req)) {
+        if (!USER_SETTABLE_STATUSES.includes(req.body.status)) {
+          return res.status(403).json({
+            success: false,
+            statusCode: 403,
+            message: 'You can only reopen, resolve or close your own ticket'
+          });
+        }
+        updates = { status: req.body.status };
+      }
+      let updatedTicket = await TicketService.updateTicket(ticket.id, updates, actorName);
+      if (!isAdmin(req)) {
+        updatedTicket = await TicketService.getTicketById(ticket.id, { includeInternal: false });
+      }
 
       return res.status(200).json({
         success: true,
@@ -121,13 +170,16 @@ const TicketController = {
   async addMessage(req, res) {
     try {
       const { id } = req.params;
-      const { senderType, senderName, message, isInternalNote } = req.body;
+      const { message } = req.body;
+      const ticket = await loadAccessibleTicket(req, id);
+      if (!ticket) return notFound(res);
 
-      const actorName = senderName || (req.user ? (req.user.fullName || req.user.name) : undefined);
-
-      const result = await TicketService.addMessage(id, {
-        senderType,
-        senderName: actorName,
+      // Sender identity and note visibility come from the session role, not the body.
+      const admin = isAdmin(req);
+      const isInternalNote = admin ? Boolean(req.body.isInternalNote) : false;
+      const result = await TicketService.addMessage(ticket.id, {
+        senderType: admin ? 'AGENT' : 'USER',
+        senderName: actorNameOf(req),
         message,
         isInternalNote
       });

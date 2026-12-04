@@ -49,6 +49,36 @@ const JobService = {
         return { jobResponse: jobData, message: isUpdated ? "Job updated successfully" : "Job created successfully" }
     },
 
+    // Admins may act on any job; employers only on their own. 404 hides other employers' jobs.
+    async assertJobAccess(jobId, viewer) {
+        const prisma = require("../config/db");
+        const notFound = () => { const e = new Error("Job not found"); e.statusCode = 404; return e; };
+        if (!jobId || !viewer) throw notFound();
+        if (viewer.role !== 'ADMIN' && viewer.role !== 'EMPLOYER') {
+            const e = new Error("Forbidden: Access denied"); e.statusCode = 403; throw e;
+        }
+        const job = await prisma.jobs.findFirst({
+            where: { id: jobId, deletedAt: null },
+            select: { userId: true }
+        });
+        if (!job || (viewer.role !== 'ADMIN' && job.userId !== viewer.id)) throw notFound();
+    },
+
+    // Only the employer who owns the job (or an admin) may change an application's status.
+    async assertApplicationManageAccess(applicationId, viewer) {
+        const prisma = require("../config/db");
+        const notFound = () => { const e = new Error("Application not found"); e.statusCode = 404; return e; };
+        if (!applicationId || !viewer) throw notFound();
+        if (viewer.role !== 'ADMIN' && viewer.role !== 'EMPLOYER') {
+            const e = new Error("Forbidden: Access denied"); e.statusCode = 403; throw e;
+        }
+        const application = await prisma.jobApplication.findUnique({
+            where: { id: applicationId },
+            select: { job: { select: { userId: true } } }
+        });
+        if (!application || (viewer.role !== 'ADMIN' && application.job?.userId !== viewer.id)) throw notFound();
+    },
+
     async getJobById(jobId) {
         const job = await JobModel.getJobById(jobId)
         if (!job) throw new Error("Job not found")
@@ -92,6 +122,10 @@ const JobService = {
     },
 
     async updateJobApplicationStatus(applicationId, status) {
+        const ALLOWED = ['APPLIED', 'REVIEWING', 'SHORTLISTED', 'REJECTED', 'HIRED'];
+        if (!ALLOWED.includes(status)) {
+            const e = new Error("Invalid application status"); e.statusCode = 400; throw e;
+        }
         const updatedApplication = await JobModel.updateJobApplicationStatus(applicationId, status)
         return { updatedApplication, message: "Application status updated successfully" }
     },

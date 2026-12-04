@@ -1,8 +1,9 @@
 const jwt = require('jsonwebtoken');
+const { getAccessSecret } = require('../config/jwt');
 
 const authenticate = (req, res, next) => {
     const token = req.cookies.token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null);
-    const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET;
+    const secret = getAccessSecret();
 
     if (!token) {
         return res.status(401).json({
@@ -39,7 +40,7 @@ const authenticate = (req, res, next) => {
 
 const optionalAuthenticate = (req, res, next) => {
     const token = req.cookies.token || (req.headers.authorization?.startsWith('Bearer ') ? req.headers.authorization.split(' ')[1] : null);
-    const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET;
+    const secret = getAccessSecret();
 
     if (!token) {
         return next();
