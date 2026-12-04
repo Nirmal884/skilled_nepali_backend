@@ -2,15 +2,20 @@ const prisma = require("../config/db");
 const razorpay = require("../config/razorpay");
 const crypto = require("crypto");
 
+// Statuses where Razorpay may still charge the user. A user should have at most one of these.
+const LIVE_STATUSES = ["AUTHENTICATED", "ACTIVE", "PAST_DUE"];
+
 const SubscriptionModel = {
     async createSubscription(data) {
         const keyId = process.env.PAYMENT_GATEWAY_KEY_ID;
 
-        const existingSub = await prisma.subscriptions.findUnique({
-            where: { userId: data.userId }
+        // Subscriptions keep their history: every attempt is its own row.
+        const blockingSub = await prisma.subscriptions.findFirst({
+            where: { userId: data.userId, status: { in: ["ACTIVE", "AUTHENTICATED"] } },
+            orderBy: { createdAt: "desc" }
         });
 
-        if (existingSub && existingSub.status === "ACTIVE") {
+        if (blockingSub) {
             throw new Error("User already has an active subscription.");
         }
         const isYearly = data?.planType?.includes('YEARLY');
@@ -24,83 +29,135 @@ const SubscriptionModel = {
 
         console.log(razorpaySubscription, "RZP_Payment details *****")
 
-        const subData = await prisma.subscriptions.upsert({
-            where: { userId: data.userId },
-            update: {
-                razorpaySubId: razorpaySubscription.id,
-                planId: data.planId,
-                planType: data.planType,
-                status: "CREATED",
-                cancelAtPeriodEnd: false,
-                currentCycleStart: null,
-                currentCycleEnd: null,
-            },
-            create: {
-                userId: data.userId,
-                razorpaySubId: razorpaySubscription.id,
-                planId: data.planId,
-                planType: data.planType,
-                status: "CREATED",
-                cancelAtPeriodEnd: false,
-                currentCycleStart: null,
-                currentCycleEnd: null,
-            }
+        const newSubFields = {
+            razorpaySubId: razorpaySubscription.id,
+            planId: data.planId,
+            planType: data.planType,
+            status: "CREATED",
+            cancelAtPeriodEnd: false,
+            currentCycleStart: null,
+            currentCycleEnd: null,
+        };
+
+        // Reuse an abandoned checkout (never paid) instead of piling up empty rows.
+        // Paid, cancelled and completed subscriptions are never overwritten.
+        const abandoned = await prisma.subscriptions.findFirst({
+            where: { userId: data.userId, status: "CREATED" },
+            orderBy: { createdAt: "desc" }
         });
+
+        const subData = abandoned
+            ? await prisma.subscriptions.update({ where: { id: abandoned.id }, data: newSubFields })
+            : await prisma.subscriptions.create({ data: { userId: data.userId, ...newSubFields } });
 
         return { subData, keyId, razorpaySubId: razorpaySubscription.id };
     },
 
     async verifySubscription(data) {
-        const { razorpay_subscription_id, razorpay_payment_id, razorpay_signature } = data;
+        const { userId, razorpay_subscription_id, razorpay_payment_id, razorpay_signature } = data;
 
         if (!razorpay_subscription_id) {
             throw new Error('Subscription ID is required');
         }
 
-        // 1. Verify HMAC SHA256 signature if payment ID and signature are present
-        if (razorpay_signature && razorpay_payment_id) {
-            const secret = process.env.PAYMENT_GATEWAY_KEY_SECRET;
-            const generatedSignature = crypto
-                .createHmac("sha256", secret)
-                .update(`${razorpay_payment_id}|${razorpay_subscription_id}`)
-                .digest("hex");
-
-            if (generatedSignature !== razorpay_signature) {
-                throw new Error("Invalid subscription payment signature");
-            }
+        // Only the user who started this checkout may complete it.
+        const pendingSub = await prisma.subscriptions.findFirst({
+            where: { razorpaySubId: razorpay_subscription_id, userId }
+        });
+        if (!pendingSub) {
+            throw new Error("Subscription not found");
         }
 
+        // Verifying twice (e.g. a retried request) is harmless.
+        if (pendingSub.status === "ACTIVE") {
+            return pendingSub;
+        }
+        // Only a checkout that has not finished can be completed. This stops an old payment's
+        // signature from being replayed to revive a CANCELLED, COMPLETED or PAST_DUE subscription.
+        if (!["CREATED", "AUTHENTICATED"].includes(pendingSub.status)) {
+            throw new Error(`Subscription cannot be activated (status: ${pendingSub.status})`);
+        }
+
+        // 1. Proof of payment, part one: the signature Razorpay Checkout returns after a successful payment.
+        //    HMAC-SHA256 of "<payment_id>|<subscription_id>" with our key secret. Required, never optional.
+        if (!razorpay_payment_id || !razorpay_signature) {
+            throw new Error("Payment verification details missing");
+        }
+        const secret = process.env.PAYMENT_GATEWAY_KEY_SECRET;
+        if (!secret) {
+            throw new Error("Payment gateway is not configured");
+        }
+        const expected = Buffer.from(
+            crypto.createHmac("sha256", secret)
+                .update(`${razorpay_payment_id}|${razorpay_subscription_id}`)
+                .digest("hex")
+        );
+        const received = Buffer.from(String(razorpay_signature));
+        if (expected.length !== received.length || !crypto.timingSafeEqual(expected, received)) {
+            throw new Error("Invalid subscription payment signature");
+        }
+
+        // 2. Proof of payment, part two: Razorpay's own view of the subscription.
         let razorpaySub = null;
         try {
             razorpaySub = await razorpay.subscriptions.fetch(razorpay_subscription_id);
         } catch (fetchErr) {
+            // The signature already proves payment. The webhook will fill in exact cycle dates later.
             console.warn("Could not fetch subscription from Razorpay API:", fetchErr.message);
         }
 
-        const validStatuses = ['active', 'authenticated', 'created', 'pending', 'completed'];
-        const isStatusAcceptable = razorpaySub?.status && validStatuses.includes(razorpaySub.status.toLowerCase());
+        if (razorpaySub) {
+            const rzpStatus = String(razorpaySub.status || "").toLowerCase();
+            // Right after checkout Razorpay reports "authenticated" or "active". Anything else
+            // (created, pending, halted, cancelled, completed, expired) is not a paid, running subscription.
+            if (!["active", "authenticated"].includes(rzpStatus)) {
+                throw new Error(`Subscription is not active (status: ${razorpaySub.status || "unknown"})`);
+            }
+            // The paid subscription must be for the plan this checkout was created with.
+            if (razorpaySub.plan_id && razorpaySub.plan_id !== pendingSub.planId) {
+                throw new Error("Subscription plan does not match");
+            }
+        }
 
-        if (isStatusAcceptable || (razorpay_payment_id && razorpay_signature)) {
-            const currentCycleStart = razorpaySub?.current_start
-                ? new Date(razorpaySub.current_start * 1000)
-                : new Date();
+        const currentCycleStart = razorpaySub?.current_start
+            ? new Date(razorpaySub.current_start * 1000)
+            : new Date();
 
-            const currentCycleEnd = razorpaySub?.current_end
-                ? new Date(razorpaySub.current_end * 1000)
-                : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+        const currentCycleEnd = razorpaySub?.current_end
+            ? new Date(razorpaySub.current_end * 1000)
+            : new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
 
-            const updateSub = await prisma.subscriptions.update({
-                where: { razorpaySubId: razorpay_subscription_id },
-                data: {
-                    status: 'ACTIVE',
-                    currentCycleStart: currentCycleStart,
-                    currentCycleEnd: currentCycleEnd
-                }
+        const updateSub = await prisma.subscriptions.update({
+            where: { id: pendingSub.id },
+            data: {
+                status: 'ACTIVE',
+                currentCycleStart: currentCycleStart,
+                currentCycleEnd: currentCycleEnd
+            }
+        });
+
+        await this.supersedeOtherLiveSubscriptions(userId, pendingSub.id);
+
+        return updateSub;
+    },
+
+    // A new paid subscription replaces any older one still able to charge (e.g. PAST_DUE after a failed renewal).
+    // Cancel those in Razorpay and close them here, so the user is never billed twice.
+    async supersedeOtherLiveSubscriptions(userId, keepId) {
+        const others = await prisma.subscriptions.findMany({
+            where: { userId, id: { not: keepId }, status: { in: LIVE_STATUSES } },
+            select: { id: true, razorpaySubId: true }
+        });
+        for (const old of others) {
+            try {
+                await razorpay.subscriptions.cancel(old.razorpaySubId);
+            } catch (err) {
+                console.error(`Could not cancel superseded Razorpay subscription ${old.razorpaySubId} - cancel it manually (user ${userId})`, err?.error || err?.message || err);
+            }
+            await prisma.subscriptions.update({
+                where: { id: old.id },
+                data: { status: "CANCELLED", cancelAtPeriodEnd: false }
             });
-
-            return updateSub;
-        } else {
-            throw new Error(`Subscription is not active (status: ${razorpaySub?.status || 'unknown'})`);
         }
     },
 
@@ -108,7 +165,8 @@ const SubscriptionModel = {
         const { userId, targetPlanId, targetPlanType } = data;
 
         const activeSub = await prisma.subscriptions.findFirst({
-            where: { userId, status: "ACTIVE" }
+            where: { userId, status: "ACTIVE" },
+            orderBy: { createdAt: "desc" }
         });
 
         if (!activeSub) {
@@ -243,7 +301,8 @@ const SubscriptionModel = {
         }
 
         const activeSub = await prisma.subscriptions.findFirst({
-            where: { userId, status: "ACTIVE" }
+            where: { userId, status: "ACTIVE" },
+            orderBy: { createdAt: "desc" }
         });
         if (!activeSub) {
             throw new Error("No active subscription found to upgrade");

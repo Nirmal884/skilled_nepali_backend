@@ -36,7 +36,8 @@ const getPlanLimitsForUser = async (userId, role) => {
       where: {
         userId,
         status: "ACTIVE"
-      }
+      },
+      orderBy: { createdAt: "desc" }
     });
 
     // If user has no active subscription, they are on the default free tier

@@ -254,7 +254,7 @@ model NewsLetter {
 
 model Subscriptions {
   id                String     @id @default(uuid())
-  userId            String     @unique
+  userId            String
   razorpaySubId     String     @unique
   planId            String
   planType          PlanType
@@ -267,8 +267,12 @@ model Subscriptions {
   updatedAt DateTime @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  planDetails Plan @relation(fields: [planId], references: [razorpayPlanId],onDelete: Cascade)
+  // Restrict: a plan that any subscription (current or past) uses cannot be deleted; deactivate it instead.
+  planDetails Plan @relation(fields: [planId], references: [razorpayPlanId], onDelete: Restrict)
 
+  // One row per subscription attempt, so a user keeps their history.
+  @@index([userId, status])
+  @@index([userId, createdAt])
   @@map("subscriptions")
 }
 

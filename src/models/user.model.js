@@ -176,7 +176,8 @@ const UserModel = {
             prisma.user.findMany({
                 where: whereClause,
                 include: {
-                    subscriptions: true
+                    // Newest first, so subscriptions[0] is the current one.
+                    subscriptions: { orderBy: { createdAt: 'desc' } }
                 },
                 skip: page ? (page - 1) * limit : 0,
                 take: limit ? limit : 10,
@@ -284,7 +285,7 @@ const UserModel = {
                         languageName: true
                     }
                 },
-                subscriptions: true,
+                subscriptions: { orderBy: { createdAt: 'desc' } },
                 companyProfile: true,
                 trainingCentreProfile: true
             }

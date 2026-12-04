@@ -38,6 +38,7 @@ const SubscriptionController = {
                 throw new Error("Please provide subscription ID");
             }
             const updatedSub = await SubscriptionService.verifySubscription({
+                userId: req.user?.id,
                 razorpay_subscription_id,
                 razorpay_payment_id,
                 razorpay_signature
