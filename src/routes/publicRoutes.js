@@ -33,7 +33,7 @@ router.post("/refresh-token", UserController.refreshToken);
 router.post("/send-otp-for-password-change", otpSendLimiter, UserController.sendOtpForPasswordChange);
 router.post("/verify-otp-for-password-change", otpVerifyLimiter, UserController.verifyOtpForPasswordChange);
 router.post("/change-password", passwordResetLimiter, UserController.changePassword);
-router.get("/me", authenticate, UserController.getMe);
+router.get("/me", deprecated('/api/v2/me'), authenticate, UserController.getMe);
 
 // users routes
 router.post("/create-user", upload.fields([
@@ -42,24 +42,24 @@ router.post("/create-user", upload.fields([
     { name: 'centreLogo', maxCount: 1 }
 ]), UserController.createUser);
 router.post("/verify-phone", authenticate, UserController.verifyPhone);
-router.post("/update-logo", authenticate, upload.fields([
+router.post("/update-logo", deprecated('/api/v2/me/logo (PUT)'), authenticate, upload.fields([
     { name: 'companyLogo', maxCount: 1 },
     { name: 'centreLogo', maxCount: 1 },
     { name: 'profilePicture', maxCount: 1 }
 ]), UserController.updateLogo);
-router.post("/update-resume", authenticate, upload.fields([
+router.post("/update-resume", deprecated('/api/v2/me/resume (PUT)'), authenticate, upload.fields([
     { name: 'resume', maxCount: 1 }
 ]), UserController.updateResume);
 router.get("/get-all-users", authenticate, authorize('ADMIN'), UserController.getAllUsers);
 router.get("/list-all-users-for-dropdown", optionalAuthenticate, UserController.listAllUsersForDropdown);
 router.delete("/delete-user/:id", authenticate, authorize('ADMIN'), UserController.deleteUser);
-router.get("/get-user-profile/:id", authenticate, UserController.getUserProfile);
-router.put("/update-profile/:id", authenticate, UserController.updateProfile);
-router.post("/create-or-update-experience/:id", authenticate, UserController.createOrUpdateExperience);
+router.get("/get-user-profile/:id", deprecated('/api/v2/users/:id/profile'), authenticate, UserController.getUserProfile);
+router.put("/update-profile/:id", deprecated('/api/v2/users/:id/profile (PATCH)'), authenticate, UserController.updateProfile);
+router.post("/create-or-update-experience/:id", deprecated('/api/v2/users/:id/experiences (POST, or PATCH /:itemId)'), authenticate, UserController.createOrUpdateExperience);
 router.post("/delete-experience/:id", deprecated('/api/v2/me/experiences/:id (DELETE)'), authenticate, UserController.deleteExperience);
-router.post("/create-or-update-education/:id", authenticate, UserController.createOrUpdateEducation);
+router.post("/create-or-update-education/:id", deprecated('/api/v2/users/:id/educations (POST, or PATCH /:itemId)'), authenticate, UserController.createOrUpdateEducation);
 router.post("/delete-education/:id", deprecated('/api/v2/me/educations/:id (DELETE)'), authenticate, UserController.deleteEducation);
-router.post("/create-or-update-certification/:id", authenticate, UserController.createOrUpdateCertification);
+router.post("/create-or-update-certification/:id", deprecated('/api/v2/users/:id/certifications (POST, or PATCH /:itemId)'), authenticate, UserController.createOrUpdateCertification);
 router.post("/delete-certification/:id", deprecated('/api/v2/me/certifications/:id (DELETE)'), authenticate, UserController.deleteCertification);
 router.post("/clear-resume", deprecated('/api/v2/me/resume (DELETE)'), authenticate, UserController.clearResume);
 
@@ -171,7 +171,7 @@ router.post('/voice-to-text', audioUpload.single('audio'), aiVoiceRateLimiter, A
 router.post('/parse-resume-json', authenticate, aiParseLimit, authorize('JOBSEEKER'), AIController.parseResumeJson);
 router.post('/refine-job-description', authenticate, requireApproved, aiRefineLimit, authorize('EMPLOYER', 'ADMIN'), AIController.refineJobDescription);
 
-router.post("/upload-business-document", authenticate, upload.fields([{ name: 'businessDocument', maxCount: 1 }]), UserController.uploadBusinessDocument);
+router.post("/upload-business-document", deprecated('/api/v2/me/business-document (POST)'), authenticate, upload.fields([{ name: 'businessDocument', maxCount: 1 }]), UserController.uploadBusinessDocument);
 router.put("/admin/verify-user/:id", authenticate, authorize('ADMIN'), UserController.adminVerifyUser);
 
 // Impersonation routes
