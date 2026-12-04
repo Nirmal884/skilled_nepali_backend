@@ -68,7 +68,7 @@ const UserService = {
         await sendMailToAdminWhenNewUserCreated(userData);
         return { userData, message: "User created successfully" };
     },
-    async login(email, passowrd, { userAgent = '', ipAddress = '' } = {}) {
+    async login(email, password, { userAgent = '', ipAddress = '' } = {}) {
 
         const user = await UserModel.findUserByEmail(email);
         if (!user) {
@@ -77,7 +77,7 @@ const UserService = {
             throw error;
         }
 
-        const isPasswordMatch = await bcrypt.compare(passowrd, user.password);
+        const isPasswordMatch = await bcrypt.compare(password, user.password);
         if (!isPasswordMatch) {
             const error = new Error("Invalid Credentials")
             error.statusCode = 401;

@@ -37,7 +37,7 @@ const AdminDashboardService = {
         }
     },
 
-    async dowloadUsersExcel(role) {
+    async downloadUsersExcel(role) {
 
         const {
             users,

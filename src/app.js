@@ -7,6 +7,7 @@ const { getAccessSecret } = require('./config/jwt')
 const { isActiveUser } = require('./middleware/auth.middleware')
 const ChatService = require('./services/chat.service')
 const publicRoutes = require('./routes/publicRoutes')
+const v2Routes = require('./routes/v2Routes')
 const webhookRoutes = require('./routes/webhookRoutes')
 
 const app = express();
@@ -52,6 +53,7 @@ const io = new Server(httpServer, {
 // routes
 
 app.use('/api/v1', publicRoutes)
+app.use('/api/v2', v2Routes)
 
 
 app.get("/", (req, res) => {

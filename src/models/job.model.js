@@ -289,7 +289,7 @@ const JobModel = {
         return updatedApplication;
     },
 
-    async listJobApplicaton(userId, page, limit, search, status, employerId) {
+    async listJobApplications(userId, page, limit, search, status, employerId) {
         const skip = page ? (page - 1) * limit : 0;
         const take = limit ? limit : 10;
 
@@ -336,7 +336,7 @@ const JobModel = {
             })
         };
 
-        const [jobAplication, count, inReviewCount, shortlistCount, rejectedCount] = await prisma.$transaction([
+        const [jobApplications, count, inReviewCount, shortlistCount, rejectedCount] = await prisma.$transaction([
             prisma.jobApplication.findMany({
                 where: whereClause,
                 include: {
@@ -386,7 +386,7 @@ const JobModel = {
                 }
             })
         ])
-        return { jobAplication, count, inReviewCount, shortlistCount, rejectedCount }
+        return { jobApplications, count, inReviewCount, shortlistCount, rejectedCount }
     },
 
 

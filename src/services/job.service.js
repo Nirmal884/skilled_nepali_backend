@@ -130,9 +130,9 @@ const JobService = {
         return { updatedApplication, message: "Application status updated successfully" }
     },
 
-    async listJobApplicaton(userId, page, limit, search, status, employerId) {
-        const { jobAplication, count, inReviewCount, shortlistCount, rejectedCount } = await JobModel.listJobApplicaton(userId, Number(page), Number(limit), search, status, employerId)
-        return { jobAplication, count, inReviewCount, shortlistCount, rejectedCount, message: "Job applications fetched successfully" }
+    async listJobApplications(userId, page, limit, search, status, employerId) {
+        const { jobApplications, count, inReviewCount, shortlistCount, rejectedCount } = await JobModel.listJobApplications(userId, Number(page), Number(limit), search, status, employerId)
+        return { jobApplications, count, inReviewCount, shortlistCount, rejectedCount, message: "Job applications fetched successfully" }
     },
 
     // for web

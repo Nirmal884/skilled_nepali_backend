@@ -193,16 +193,16 @@ const JobController = {
         }
     },
 
-    async listJobApplicaton(req, res) {
+    async listJobApplications(req, res) {
         try {
             const { page, limit, search, status } = req.query;
             const { userId, employerId } = resolveApplicationFilter(req);
             const statusFilter = status || req.query['status[]'];
-            const { jobAplication, count, inReviewCount, shortlistCount, rejectedCount, message } = await JobService.listJobApplicaton(userId, Number(page), Number(limit), search, statusFilter, employerId)
+            const { jobApplications, count, inReviewCount, shortlistCount, rejectedCount, message } = await JobService.listJobApplications(userId, Number(page), Number(limit), search, statusFilter, employerId)
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
-                data: jobAplication,
+                data: jobApplications,
                 count: count,
                 inReviewCount: inReviewCount,
                 shortlistCount: shortlistCount,
