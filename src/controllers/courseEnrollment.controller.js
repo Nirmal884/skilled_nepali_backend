@@ -131,7 +131,7 @@ const CourseEnrollmentController = {
                 });
             }
 
-            const enrollment = await CourseEnrollmentService.updateEnrollmentStatus(id, status);
+            const enrollment = await CourseEnrollmentService.updateEnrollmentStatus(id, status, req.user);
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -140,10 +140,11 @@ const CourseEnrollmentController = {
             });
         } catch (error) {
             console.error("Error in updateEnrollmentStatus controller:", error);
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 500,
-                message: error.message || "Internal server error"
+                statusCode,
+                message: statusCode === 500 ? "Internal server error" : error.message
             });
         }
     },

@@ -16,9 +16,10 @@ const TrainingController = {
             });
         } catch (error) {
             console.error('Error creating course:', error);
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 500,
+                statusCode,
                 message: error.message || 'Internal server error'
             });
         }
@@ -81,7 +82,7 @@ const TrainingController = {
             const { id } = req.params;
             const data = req.body;
             const files = req.files;
-            const course = await TrainingService.editSelectedCourse(id, data, files);
+            const course = await TrainingService.editSelectedCourse(id, data, files, req.user);
             return res.status(200).json({
                 success: true,
                 statusCode: 200,
@@ -90,9 +91,10 @@ const TrainingController = {
             });
         } catch (error) {
             console.error('Error editing course:', error);
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                statusCode: 500,
+                statusCode,
                 message: error.message || 'Internal server error'
             });
         }

@@ -4,6 +4,7 @@ const http = require('http');
 const cookieParser = require('cookie-parser')
 const jwt = require('jsonwebtoken')
 const { getAccessSecret } = require('./config/jwt')
+const { isActiveUser } = require('./middleware/auth.middleware')
 const ChatService = require('./services/chat.service')
 const publicRoutes = require('./routes/publicRoutes')
 const webhookRoutes = require('./routes/webhookRoutes')
@@ -66,7 +67,7 @@ app.get("/health", (req, res) => {
 })
 
 // Middleware to authenticate socket connections
-io.use((socket, next) => {
+io.use(async (socket, next) => {
     try {
         const cookieHeader = socket.handshake.headers.cookie;
         if (!cookieHeader) {
@@ -87,6 +88,9 @@ io.use((socket, next) => {
         }
 
         const decoded = jwt.verify(token, getAccessSecret());
+        if (!(await isActiveUser(decoded.id))) {
+            return next(new Error('Authentication failed: Account deactivated'));
+        }
         socket.user = decoded;
         next();
     } catch (error) {

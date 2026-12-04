@@ -201,6 +201,14 @@ const UserService = {
     async deleteUser(userId) {
         const deletedUser = await UserModel.deleteUser(userId);
         await TokenService.revokeAllUserTokens(userId);
+        // Drop any open chat sockets. Every socket joins a room named after its user id.
+        // Required lazily: app.js loads the routes that load this service.
+        try {
+            const { io } = require('../app');
+            io?.in(userId).disconnectSockets(true);
+        } catch (err) {
+            console.error('Could not disconnect sockets for deleted user', userId, err.message);
+        }
         return { deletedUser, message: "User deleted successfully" };
     },
 

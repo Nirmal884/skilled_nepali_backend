@@ -313,9 +313,9 @@ model Course {
   durationHours String?
   level         String
   isFree        Boolean   @default(false)
-  price         String?
+  price         Int? // whole NPR; null for free courses
   seats         Int
-  seatsLeft     Int
+  seatsLeft     Int // kept in step with enrollments by src/utils/courseSeats.js; never set from input
   isCertified   Boolean   @default(false)
   certBody      String?
   topics        String[]
