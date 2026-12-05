@@ -16,6 +16,7 @@ const UserController = require('../controllers/user.controller');
 const JobController = require('../controllers/job.controller');
 const SkillsController = require('../controllers/skills.controller');
 const AdminDashboardController = require('../controllers/admin.controller');
+const ApplicantTypeController = require('../controllers/applicantType.controller');
 const { upload } = require('../middleware/multer');
 
 const router = express.Router();
@@ -89,6 +90,12 @@ profile.post('/business-document', selfOnly, upload.fields([{ name: 'businessDoc
 router.get('/me', authenticate, UserController.getMe);                                             // v1: GET me
 router.use('/me', profile);
 router.use('/users/:userId', profile);
+
+// --- Applicant types (admin). The public dropdown list stays at v1 GET get-applicant-type.
+router.get('/applicant-types', authenticate, authorize('ADMIN'), ApplicantTypeController.listForAdmin);
+router.post('/applicant-types', authenticate, authorize('ADMIN'), ApplicantTypeController.createApplicantType);
+router.patch('/applicant-types/:id', authenticate, authorize('ADMIN'), ApplicantTypeController.updateApplicantType);
+router.delete('/applicant-types/:id', authenticate, authorize('ADMIN'), ApplicantTypeController.deleteApplicantType);
 
 // --- Admin (v1: POST delete-skill/:id, download-all-users-excel)
 router.delete('/skills/:id', authenticate, authorize('ADMIN'), SkillsController.deleteSkill);
