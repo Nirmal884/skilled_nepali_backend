@@ -1,5 +1,6 @@
 const UserService = require("../services/user.service");
 const TokenService = require("../services/token.service");
+const EmailVerification = require("../services/emailVerification.service");
 
 // Non-admins may only act on their own account; the :id in the URL is ignored for them.
 const resolveTargetUserId = (req) => {
@@ -18,6 +19,9 @@ const UserController = {
             const { userData, message } = await UserService.createUser(data, files);
             return res.status(201).json({ success: true, statusCode: 201, message: message, data: userData });
         } catch (error) {
+            if (error.statusCode) {
+                return res.status(error.statusCode).json({ success: false, statusCode: error.statusCode, message: error.message });
+            }
             console.error('Error creating user:', error);
             return res.status(500).json({ success: false, statusCode: 500, message: 'Internal server error' });
         }
@@ -45,9 +49,43 @@ const UserController = {
 
             return res.status(200).json({ success: true, statusCode: 200, message: message, data: { user } });
         } catch (error) {
-            console.error('Error logging in:', error);
             const statusCode = error.statusCode || 500;
-            return res.status(statusCode).json({ success: false, statusCode: statusCode, message: error.message });
+            if (statusCode === 500) console.error('Error logging in:', error);
+            return res.status(statusCode).json({
+                success: false,
+                statusCode,
+                ...(error.code ? { code: error.code } : {}),
+                message: statusCode === 500 ? 'Internal server error' : error.message
+            });
+        }
+    },
+
+    // POST /verify-email { token }: the link from the confirmation email.
+    async verifyEmail(req, res) {
+        try {
+            const { email } = await EmailVerification.verify(req.body?.token);
+            return res.status(200).json({ success: true, statusCode: 200, message: "Your email is confirmed. You can sign in now.", data: { email } });
+        } catch (error) {
+            const statusCode = error.statusCode || 500;
+            if (statusCode === 500) console.error('Error verifying email:', error);
+            return res.status(statusCode).json({
+                success: false,
+                statusCode,
+                ...(error.code ? { code: error.code } : {}),
+                message: statusCode === 500 ? 'Internal server error' : error.message
+            });
+        }
+    },
+
+    // POST /resend-verification-email { email }
+    async resendVerificationEmail(req, res) {
+        try {
+            const { message } = await EmailVerification.resend(req.body?.email);
+            return res.status(200).json({ success: true, statusCode: 200, message });
+        } catch (error) {
+            const statusCode = error.statusCode || 500;
+            if (statusCode === 500) console.error('Error resending verification email:', error);
+            return res.status(statusCode).json({ success: false, statusCode, message: statusCode === 500 ? 'Internal server error' : error.message });
         }
     },
 

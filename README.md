@@ -38,6 +38,7 @@ src/
   services/        Business rules: checks, transactions, emails, uploads.
   models/          Prisma queries only.
   jobs/            Cron jobs (job expiry, expired-token cleanup). They are started by utils/scheduler.js.
+  emails/          Email layout (layout.js) and every email's content (templates.js).
   utils/           Shared helpers (course seats, feature matrix, S3 upload, scheduler).
   data/            Static data (country list).
 prisma/
@@ -111,7 +112,9 @@ Routes already in the newer style:
 | `EMAIL_USER` | Account that sends email. |
 | `EMAIL_USER_PASS` | Password for the sending account. |
 | `ADMIN_EMAIL` | Receives admin notifications. |
-| `CLIENT_URL` or `FRONTEND_URL` | Web site URL, for links in emails. |
+| `SUPPORT_EMAIL` | Shown in email footers as the contact address. `EMAIL_USER` is the fallback. |
+| `EMAIL_LOGO_URL` | Logo shown at the top of emails. Defaults to `kamdaar_f.png` on the web site (`CLIENT_URL`). |
+| `CLIENT_URL` or `FRONTEND_URL` | Web site URL, for links in emails, including the email confirmation link. |
 | `CMS_URL` or `ADMIN_URL` | CMS URL, for links in emails. |
 | `GEMINI_API_KEY` | AI helpers. `TRANSLATION_API_KEY` is the fallback. |
 | `GEMINI_MODEL` | Which Gemini model the AI helpers call. |

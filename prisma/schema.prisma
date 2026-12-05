@@ -12,55 +12,61 @@ datasource db {
 }
 
 model User {
-  id                    String                 @id @default(uuid())
-  userId                Int                    @default(autoincrement())
-  email                 String                 @unique
-  fullName              String
-  title                 String?
-  profilePicture        String?
-  bio                   String?
-  password              String
-  country               Int
-  role                  Role                   @default(JOBSEEKER)
-  phone                 String?                @default("")
-  jobCategories         JobCategory[]          @relation("UserJobCategories")
-  applicantTypeId       String?
-  applicantType         ApplicantType?         @relation(fields: [applicantTypeId], references: [id])
-  experience            Float?
-  pastExperience        String?
-  resume                String?
-  companyName           String?
-  designation           String?
-  companyLogo           String?
-  centreName            String?
-  centreLogo            String?
-  jobs                  Jobs[]
-  skills                Skill[]                @relation("UserSkills")
-  languages             Language[]             @relation("UserLanguages")
-  isProfileComplete     Boolean                @default(false)
-  workExperiences       WorkExperience[]
-  educations            Education[]
-  certifications        Certifications[]
-  isAdminApproved       Boolean                @default(false)
-  businessDocument      String?                @default("")
-  isVerified            Boolean                @default(false)
-  verificationStatus    String                 @default("UNVERIFIED")
-  jobApplications       JobApplication[]
-  otp                   String?
-  otpExpiry             DateTime?
-  subscriptions         Subscriptions[]
-  courses               Course[]
-  enrollments           CourseEnrollment[]
-  companyProfile        CompanyProfile?
-  trainingCentreProfile TrainingCentreProfile?
-  profileRequests       ProfileRequest[]       @relation("EmployerProfileRequests")
-  jobseekerRooms        ChatRoom[]             @relation("JobseekerRooms")
-  employerRooms         ChatRoom[]             @relation("EmployerRooms")
-  chatMessages          ChatMessage[]
-  refreshTokens         RefreshToken[]
-  createdAt             DateTime               @default(now())
-  updatedAt             DateTime               @updatedAt
-  deletedAt             DateTime?
+  id                         String                 @id @default(uuid())
+  userId                     Int                    @default(autoincrement())
+  email                      String                 @unique
+  fullName                   String
+  title                      String?
+  profilePicture             String?
+  bio                        String?
+  password                   String
+  country                    Int
+  role                       Role                   @default(JOBSEEKER)
+  phone                      String?                @default("")
+  jobCategories              JobCategory[]          @relation("UserJobCategories")
+  applicantTypeId            String?
+  applicantType              ApplicantType?         @relation(fields: [applicantTypeId], references: [id])
+  experience                 Float?
+  pastExperience             String?
+  resume                     String?
+  companyName                String?
+  designation                String?
+  companyLogo                String?
+  centreName                 String?
+  centreLogo                 String?
+  jobs                       Jobs[]
+  skills                     Skill[]                @relation("UserSkills")
+  languages                  Language[]             @relation("UserLanguages")
+  isProfileComplete          Boolean                @default(false)
+  workExperiences            WorkExperience[]
+  educations                 Education[]
+  certifications             Certifications[]
+  isAdminApproved            Boolean                @default(false)
+  businessDocument           String?                @default("")
+  isVerified                 Boolean                @default(false)
+  verificationStatus         String                 @default("UNVERIFIED")
+  jobApplications            JobApplication[]
+  otp                        String?
+  otpExpiry                  DateTime?
+  // Email confirmation. Jobseekers must confirm before they can sign in.
+  // Only a SHA-256 hash of the emailed token is stored.
+  emailVerifiedAt            DateTime?
+  emailVerificationTokenHash String?                @unique
+  emailVerificationExpiry    DateTime?
+  emailVerificationSentAt    DateTime?
+  subscriptions              Subscriptions[]
+  courses                    Course[]
+  enrollments                CourseEnrollment[]
+  companyProfile             CompanyProfile?
+  trainingCentreProfile      TrainingCentreProfile?
+  profileRequests            ProfileRequest[]       @relation("EmployerProfileRequests")
+  jobseekerRooms             ChatRoom[]             @relation("JobseekerRooms")
+  employerRooms              ChatRoom[]             @relation("EmployerRooms")
+  chatMessages               ChatMessage[]
+  refreshTokens              RefreshToken[]
+  createdAt                  DateTime               @default(now())
+  updatedAt                  DateTime               @updatedAt
+  deletedAt                  DateTime?
 
   @@map("user_profiles")
 }
@@ -266,7 +272,7 @@ model Subscriptions {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   // Restrict: a plan that any subscription (current or past) uses cannot be deleted; deactivate it instead.
   planDetails Plan @relation(fields: [planId], references: [razorpayPlanId], onDelete: Restrict)
 
@@ -299,8 +305,8 @@ model Plan {
   searchVisibilityDuration   Int      @default(1)
   createdAt                  DateTime @default(now())
   updatedAt                  DateTime @updatedAt
-  
-  subscriptions  Subscriptions[]
+
+  subscriptions Subscriptions[]
 
   @@map("plans")
 }

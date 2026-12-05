@@ -95,10 +95,11 @@ const UserModel = {
             error.statusCode = 400;
             throw error;
         }
-        // OTP is single-use: clear it once verified.
+        // OTP is single-use: clear it once verified. The code reached this inbox,
+        // which also proves the user owns the email address.
         await prisma.user.update({
             where: { id: user.id },
-            data: { otp: null, otpExpiry: null }
+            data: { otp: null, otpExpiry: null, ...(user.emailVerifiedAt ? {} : { emailVerifiedAt: new Date() }) }
         });
         return user;
     },

@@ -9,6 +9,7 @@ const { getPlanLimitsForUser } = require("../utils/featureMatrix");
 const { sendOtpEmail, sendPasswordResetConfirmationEmail, sendAccountCreationConfirmationEmail, sendMailToAdminWhenNewUserCreated } = require("./emailSend.service");
 
 const crypto = require("crypto");
+const EmailVerification = require("./emailVerification.service");
 
 const RESET_TOKEN_PURPOSE = "pwd_reset";
 const RESET_TOKEN_EXPIRY = "10m";
@@ -29,12 +30,16 @@ const UserService = {
 
 
         if (!PUBLIC_REGISTRATION_ROLES.includes(data.role)) {
-            throw new Error("Invalid role")
+            const error = new Error("Invalid role");
+            error.statusCode = 400;
+            throw error;
         }
 
         const existingUser = await UserModel.findUserByEmail(data.email)
         if (existingUser) {
-            throw new Error("User already exists")
+            const error = new Error("An account with this email already exists. Sign in instead.");
+            error.statusCode = 409;
+            throw error;
         }
 
         // Hash password
@@ -63,10 +68,31 @@ const UserService = {
             }
         }
 
-        const userData = await UserModel.createUser(data)
-        await sendAccountCreationConfirmationEmail(data?.fullName, data?.email, data?.role);
-        await sendMailToAdminWhenNewUserCreated(userData);
-        return { userData, message: "User created successfully" };
+        const user = await UserModel.createUser(data)
+        await sendMailToAdminWhenNewUserCreated(user);
+
+        // Jobseekers confirm their email first; the welcome email follows once they do.
+        const emailVerificationRequired = EmailVerification.needsEmailVerification(user);
+        let verificationEmailSent = false;
+        if (emailVerificationRequired) {
+            verificationEmailSent = await EmailVerification.sendForNewUser(user);
+        } else {
+            await sendAccountCreationConfirmationEmail(user.fullName, user.email, user.role);
+        }
+
+        // Only what the sign-up page needs; never the password hash.
+        const userData = {
+            id: user.id,
+            email: user.email,
+            fullName: user.fullName,
+            role: user.role,
+            emailVerificationRequired,
+            verificationEmailSent,
+        };
+        const message = emailVerificationRequired
+            ? "Account created. Check your email to confirm your address."
+            : "User created successfully";
+        return { userData, message };
     },
     async login(email, password, { userAgent = '', ipAddress = '' } = {}) {
 
@@ -82,6 +108,14 @@ const UserService = {
             const error = new Error("Invalid Credentials")
             error.statusCode = 401;
             throw error
+        }
+
+        // Checked after the password, so this answer does not reveal which emails have accounts.
+        if (EmailVerification.needsEmailVerification(user)) {
+            const error = new Error("Please confirm your email address before signing in. Check your inbox for the link.");
+            error.statusCode = 403;
+            error.code = "EMAIL_NOT_VERIFIED";
+            throw error;
         }
 
         const {
