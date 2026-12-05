@@ -148,9 +148,20 @@ const UserService = {
     },
 
     async sendOtpForPasswordChange(email) {
-        const { otp } = await UserModel.sendOtpForPasswordChange(email);
-        await sendOtpEmail(email, otp);
-        return { message: "OTP sent successfully" };
+        const clean = typeof email === "string" ? email.trim() : "";
+        if (!clean) {
+            const error = new Error("Email is required");
+            error.statusCode = 400;
+            throw error;
+        }
+        // Same answer whether or not the account exists, so this cannot be used to find out who is registered.
+        const message = "If an account uses this email, we've sent a 6-digit code to it.";
+        const user = await UserModel.findUserByEmail(clean);
+        if (!user) return { message };
+
+        const { otp } = await UserModel.sendOtpForPasswordChange(user.email);
+        await sendOtpEmail(user.email, otp);
+        return { message };
     },
 
     async verifyOtpForPasswordChange(email, otp) {
