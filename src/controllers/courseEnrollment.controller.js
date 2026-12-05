@@ -3,15 +3,9 @@ const CourseEnrollmentService = require("../services/courseEnrollment.service");
 const CourseEnrollmentController = {
     async enrollInCourse(req, res) {
         try {
-            const { userId, courseId } = req.body;
-
-            if (!userId) {
-                return res.status(400).json({
-                    success: false,
-                    statusCode: 400,
-                    message: "userId is required"
-                });
-            }
+            // Jobseekers enroll themselves; a userId in the body is ignored.
+            const userId = req.user.id;
+            const { courseId } = req.body;
 
             if (!courseId) {
                 return res.status(400).json({

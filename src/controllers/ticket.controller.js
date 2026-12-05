@@ -1,4 +1,5 @@
 const TicketService = require('../services/ticket.service');
+const Notify = require('../services/notificationEvents');
 
 const isAdmin = (req) => req.user?.role === 'ADMIN';
 const actorNameOf = (req) => req.user?.name || req.user?.fullName || (isAdmin(req) ? 'Support Agent' : 'User');
@@ -47,6 +48,7 @@ const TicketController = {
         data.name = data.name || req.user.name;
       }
       const ticket = await TicketService.createTicket(data);
+      if (!isAdmin(req)) await Notify.ticketCreated(ticket);
       return res.status(201).json({
         success: true,
         statusCode: 201,
@@ -144,6 +146,8 @@ const TicketController = {
         updates = { status: req.body.status };
       }
       let updatedTicket = await TicketService.updateTicket(ticket.id, updates, actorName);
+      // The owner hears about status changes made by support, not about their own.
+      if (isAdmin(req)) await Notify.ticketStatusChanged(updatedTicket, ticket.status);
       if (!isAdmin(req)) {
         updatedTicket = await TicketService.getTicketById(ticket.id, { includeInternal: false });
       }
@@ -183,6 +187,7 @@ const TicketController = {
         message,
         isInternalNote
       });
+      if (!isInternalNote) await Notify.ticketReplied(ticket, { byAdmin: admin });
 
       return res.status(201).json({
         success: true,

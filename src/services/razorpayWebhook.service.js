@@ -1,5 +1,6 @@
 const crypto = require("crypto");
 const prisma = require("../config/db");
+const Notify = require("./notificationEvents");
 
 // Razorpay subscription event -> our PlanStatus.
 // https://razorpay.com/docs/webhooks/subscriptions/
@@ -57,7 +58,7 @@ async function handleEvent(event) {
 
     const existing = await prisma.subscriptions.findUnique({
         where: { razorpaySubId: subEntity.id },
-        select: { id: true, status: true },
+        select: { id: true, status: true, userId: true },
     });
     if (!existing) {
         // e.g. the old Razorpay subscription cancelled during an upgrade, or one created outside this app.
@@ -81,7 +82,8 @@ async function handleEvent(event) {
     if (Object.keys(data).length === 0) return "no-change";
 
     // updateMany so a row deleted in between doesn't throw.
-    await prisma.subscriptions.updateMany({ where: { id: existing.id }, data });
+    const { count } = await prisma.subscriptions.updateMany({ where: { id: existing.id }, data });
+    if (status && count === 1) await Notify.subscriptionChanged(existing.userId, status, existing.status);
     return status ? `${existing.status}->${status}` : "cycle-updated";
 }
 

@@ -499,6 +499,8 @@ const JobModel = {
                             isVerified: true
                         }
                     },
+                    // Lets the web site show which jobs the signed-in jobseeker saved.
+                    ...(userId ? { savedBy: { where: { userId }, select: { id: true } } } : {}),
                 },
                 orderBy: {
                     createdAt: 'desc'
@@ -534,7 +536,8 @@ const JobModel = {
                         select: {
                             status: true
                         }
-                    }
+                    },
+                    savedBy: { where: { userId }, select: { id: true } }
                 } : {})
             }
         })

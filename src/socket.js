@@ -1,15 +1,18 @@
-// Socket.IO: live chat between a jobseeker and an employer.
+// Socket.IO: live chat between a jobseeker and an employer, and live in-app notifications
+// (the `notification:new` event, pushed through src/realtime.js).
 // A socket signs in with the same `token` cookie as the REST API.
 const { Server } = require('socket.io');
 const jwt = require('jsonwebtoken');
 const { getAccessSecret } = require('./config/jwt');
 const { isActiveUser } = require('./middleware/auth.middleware');
 const ChatService = require('./services/chat.service');
+const { setIO } = require('./realtime');
 
 function attachSocket(httpServer, allowedOrigins) {
     const io = new Server(httpServer, {
         cors: { origin: allowedOrigins, credentials: true }
     });
+    setIO(io);
 
     // Middleware to authenticate socket connections
     io.use(async (socket, next) => {

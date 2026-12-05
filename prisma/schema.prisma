@@ -64,6 +64,9 @@ model User {
   employerRooms              ChatRoom[]             @relation("EmployerRooms")
   chatMessages               ChatMessage[]
   refreshTokens              RefreshToken[]
+  savedJobs                  SavedJob[]
+  notifications              Notification[]
+  announcements              Announcement[]         @relation("AnnouncementAuthor")
   createdAt                  DateTime               @default(now())
   updatedAt                  DateTime               @updatedAt
   deletedAt                  DateTime?
@@ -172,6 +175,7 @@ model Jobs {
   deleteRequestedOn       DateTime? // set only when the employer requests deletion
   adminApprovedOn         DateTime?
   jobApplications         JobApplication[]
+  savedBy                 SavedJob[]
   createdAt               DateTime            @default(now())
   updatedAt               DateTime            @updatedAt
   deletedAt               DateTime?
@@ -246,6 +250,21 @@ model JobApplication {
 
   @@unique([userId, jobId])
   @@map("job_applications")
+}
+
+// A job a jobseeker bookmarked on the web site. One row per user and job.
+model SavedJob {
+  id        String   @id @default(uuid())
+  userId    String
+  jobId     String
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  job  Jobs @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, jobId])
+  @@index([userId, createdAt])
+  @@map("saved_jobs")
 }
 
 model NewsLetter {
@@ -712,4 +731,40 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model Notification {
+  id             String        @id @default(uuid())
+  userId         String
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // What happened, e.g. JOB_APPROVED or APPLICATION_STATUS. See src/services/notification.service.js.
+  type           String
+  title          String
+  body           String?
+  // CMS path to open when the notification is clicked, e.g. /my-jobs.
+  link           String?
+  announcementId String?
+  announcement   Announcement? @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  readAt         DateTime?
+  createdAt      DateTime      @default(now())
+
+  @@index([userId, createdAt])
+  @@index([userId, readAt])
+  @@map("notifications")
+}
+
+// A message an admin sends to every user in one or more roles.
+model Announcement {
+  id             String         @id @default(uuid())
+  title          String
+  body           String
+  roles          Role[]
+  recipientCount Int            @default(0)
+  createdById    String?
+  createdBy      User?          @relation("AnnouncementAuthor", fields: [createdById], references: [id], onDelete: SetNull)
+  notifications  Notification[]
+  createdAt      DateTime       @default(now())
+
+  @@index([createdAt])
+  @@map("announcements")
 }

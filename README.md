@@ -4,7 +4,7 @@ The API behind the Skilled Nepali (Kaamdaar) web site and the admin CMS. It is b
 
 - Express 5
 - Prisma 7 with PostgreSQL, through the `pg` adapter
-- Socket.IO, for chat
+- Socket.IO, for chat and live in-app notifications
 - Razorpay, for subscriptions
 - AWS S3, for uploads
 - Gemini, for the AI helpers
@@ -27,7 +27,9 @@ The server reads `.env` itself (`process.loadEnvFile`), in `src/server.js` and `
 src/
   server.js        Starts the HTTP server and the cron jobs.
   app.js           Express app: CORS, body parsing, route mounting.
-  socket.js        Socket.IO chat: socket sign-in and the join_chat, send_message and typing events.
+  socket.js        Socket.IO: socket sign-in, chat events (join_chat, send_message, typing).
+                   Each socket joins a room named after its user id.
+  realtime.js      Holds the Socket.IO server so services can push events to users.
   config/          Database client (db.js), JWT secret, Razorpay client.
   routes/
     v1/            All API routes, served at /api/v1, one file per area (jobs.js, profiles.js, ...).
@@ -90,7 +92,27 @@ Routes already in the newer style:
 | Skills | `GET /skills/by-name/:skillName`<br>`PATCH /skills/:id` (admin)<br>`DELETE /skills/:id` (admin) |
 | Applicant types (admin) | `GET /applicant-types`<br>`POST /applicant-types`<br>`PATCH /applicant-types/:id`<br>`DELETE /applicant-types/:id` |
 | Admin | `GET /admin/users/export` |
+| Notifications (signed-in user) | `GET /notifications?page&limit&unread=true`<br>`GET /notifications/unread-count`<br>`PATCH /notifications/:id/read`<br>`POST /notifications/read-all`<br>`DELETE /notifications/:id` |
+| Announcements (admin) | `GET /announcements`<br>`POST /announcements` `{ title, body, roles }` |
 | Profile requests, chat, tickets, medical and orientation centres | Already resource-style (`/tickets/:id`, `/chat/rooms`, ...). |
+
+## In-app notifications
+
+The bell in the CMS and web headers shows rows from the `notifications` table, one row per user.
+
+- **What sends one:** `src/services/notificationEvents.js`, one function per event (job approved,
+  application status changed, new ticket, payment failed, ...). Services call it after their change
+  is saved. A notification that fails is logged and never fails the action.
+- **Live delivery:** after saving, `notification.service.js` pushes `notification:new` to the user's
+  Socket.IO room. Reading pushes `notification:read`, so other open tabs update their badge.
+  A user who is offline sees the notification on their next visit.
+- **Links** are CMS paths (`/my-applications`). The web site opens them in the CMS.
+- **Announcements:** an admin sends a title and message to one or more roles (jobseekers,
+  employers, training centres). It creates one notification for every active user in those roles.
+- **Adding an event:** add a function to `notificationEvents.js` that calls `notifyUsers` or
+  `notifyAdmins`, and call it from the service after the change. Give it a new `type`; the CMS and
+  web pick the icon and colour from words in the type (CMS: `src/components/NotificationIcon.jsx`;
+  web: `src/components/layout/NotificationBell.jsx`).
 
 ## Environment variables
 

@@ -4,6 +4,10 @@ const JobModel = require("../models/job.model")
 const ExcelJS = require("exceljs")
 const { getPlanLimitsForUser } = require("../utils/featureMatrix");
 const { sendEmailToAdminOnJobPosting, sendJobCreationMailToEmployer, sendAdminJobApprovalMail } = require("./emailSend.service");
+const Notify = require("./notificationEvents");
+
+// `savedBy` holds the signed-in user's save (if any); expose it as a plain flag.
+const withSavedFlag = ({ savedBy, ...job }) => ({ ...job, isSaved: Array.isArray(savedBy) && savedBy.length > 0 });
 
 const JobService = {
     async createJob(data) {
@@ -46,6 +50,7 @@ const JobService = {
         const { jobData, isUpdated } = await JobModel.createJob(data)
         await sendEmailToAdminOnJobPosting(user.email, data.title, user.companyName, user.fullName)
         await sendJobCreationMailToEmployer(user.email, data.title, user.companyName, user.fullName)
+        await Notify.jobSubmitted(jobData, { isUpdated })
         return { jobResponse: jobData, message: isUpdated ? "Job updated successfully" : "Job created successfully" }
     },
 
@@ -96,11 +101,13 @@ const JobService = {
     async adminApproveJob(jobId, status, email, title, companyName, employerName) {
         const jobResponse = await JobModel.adminApproveJob(jobId, status)
         await sendAdminJobApprovalMail(status, email, title, companyName, employerName)
+        await Notify.jobReviewed(jobResponse, status)
         return { jobResponse, message: "Job approved successfully" }
     },
 
     async deleteJobRequest(jobId, reason) {
         const jobResponse = await JobModel.deleteJobRequest(jobId, reason)
+        await Notify.jobDeletionRequested(jobResponse)
         return { jobResponse, message: "Job deletion request sent successfully" }
     },
 
@@ -111,11 +118,13 @@ const JobService = {
 
     async approveDeletion(jobId) {
         const jobResponse = await JobModel.approveDeletion(jobId)
+        await Notify.jobDeletionReviewed(jobResponse, true)
         return { jobResponse, message: "Job deletion approved successfully" }
     },
 
     async cancelDeletionRequest(jobId) {
         const jobResponse = await JobModel.cancelDeletionRequest(jobId)
+        await Notify.jobDeletionReviewed(jobResponse, false)
         return { jobResponse, message: "Job deletion request cancelled successfully" }
     },
 
@@ -124,7 +133,9 @@ const JobService = {
         if (!ALLOWED.includes(status)) {
             const e = new Error("Invalid application status"); e.statusCode = 400; throw e;
         }
+        const previous = await prisma.jobApplication.findUnique({ where: { id: applicationId }, select: { status: true } })
         const updatedApplication = await JobModel.updateJobApplicationStatus(applicationId, status)
+        if (previous && previous.status !== status) await Notify.applicationStatusChanged(updatedApplication)
         return { updatedApplication, message: "Application status updated successfully" }
     },
 
@@ -136,14 +147,14 @@ const JobService = {
     // for web
     async listAllApprovedJobs(page, limit, search, isUrgent, freshersOnly, countryArray, jobCategoryArray, experienceArray, jobTypeArray, isRecommended, userId) {
         const { jobs, totalJobs } = await JobModel.listAllApprovedJobs(Number(page), Number(limit), search, isUrgent, freshersOnly, countryArray, jobCategoryArray, experienceArray, jobTypeArray, isRecommended, userId)
-        return { jobs, totalJobs, message: "Jobs fetched successfully" }
+        return { jobs: jobs.map(withSavedFlag), totalJobs, message: "Jobs fetched successfully" }
     },
 
     async fetchJobById(jobId, userId) {
         const job = await JobModel.fetchJobById(jobId, userId)
-        const countryName = await gccCountryOptions.find((item) => item.value === job.country)
         if (!job) throw new Error("Job not found")
-        return { job, countryName }
+        const countryName = gccCountryOptions.find((item) => item.value === job.country)
+        return { job: withSavedFlag(job), countryName }
     },
 
     //expire jobs wich past deadline
@@ -154,6 +165,7 @@ const JobService = {
 
     async applyJob(userId, jobId) {
         const jobApplication = await JobModel.applyJob(userId, jobId)
+        await Notify.newApplication(jobApplication)
         return { jobApplication, message: "Job applied successfully" }
     },
 

@@ -10,6 +10,7 @@ const { sendOtpEmail, sendPasswordResetConfirmationEmail, sendAccountCreationCon
 
 const crypto = require("crypto");
 const EmailVerification = require("./emailVerification.service");
+const Notify = require("./notificationEvents");
 
 const RESET_TOKEN_PURPOSE = "pwd_reset";
 const RESET_TOKEN_EXPIRY = "10m";
@@ -70,6 +71,7 @@ const UserService = {
 
         const user = await UserModel.createUser(data)
         await sendMailToAdminWhenNewUserCreated(user);
+        await Notify.signupNeedsReview(user);
 
         // Jobseekers confirm their email first; the welcome email follows once they do.
         const emailVerificationRequired = EmailVerification.needsEmailVerification(user);
@@ -438,6 +440,7 @@ const UserService = {
         const file = files.businessDocument[0];
         const uploadedDoc = await uploadToS3(file.buffer, file.originalname, file.mimetype, "documents");
         const updatedUser = await UserModel.updateVerificationDocument(userId, uploadedDoc.Location);
+        await Notify.businessDocumentUploaded(updatedUser);
         const { password, ...cleanedResponse } = updatedUser;
         return { cleanedResponse, message: "Business verification document uploaded successfully. Status set to Pending Verification." };
     },
@@ -455,7 +458,12 @@ const UserService = {
                 updateData.isVerified = false;
             }
         }
+        const before = await prisma.user.findUnique({
+            where: { id: userId },
+            select: { id: true, role: true, isAdminApproved: true, verificationStatus: true },
+        });
         const updatedUser = await UserModel.adminVerifyUser(userId, updateData);
+        await Notify.accountReviewed(before, updatedUser);
         const { password, ...cleanedResponse } = updatedUser;
         return cleanedResponse;
     },

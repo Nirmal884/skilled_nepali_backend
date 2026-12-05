@@ -1,6 +1,7 @@
 const prisma = require("../config/db");
 const CourseEnrollmentModel = require("../models/courseEnrollment.model");
 const { holdsSeat, takeSeat, releaseSeat, httpError } = require("../utils/courseSeats");
+const Notify = require("./notificationEvents");
 
 const ENROLLMENT_STATUSES = ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "COMPLETED"];
 
@@ -63,7 +64,7 @@ const CourseEnrollmentService = {
             throw error;
         }
 
-        return await createEnrollmentWithSeat({
+        const enrollment = await createEnrollmentWithSeat({
             userId,
             courseId,
             fullName: user.fullName,
@@ -72,6 +73,8 @@ const CourseEnrollmentService = {
             courseName: course.courseName,
             status: "PENDING"
         });
+        await Notify.newEnrollment(enrollment);
+        return enrollment;
     },
 
     async getUserEnrollments(userId, search) {
@@ -199,7 +202,7 @@ const CourseEnrollmentService = {
             return await prisma.courseEnrollment.findUnique({ where: { id } });
         }
 
-        return await prisma.$transaction(async (tx) => {
+        const updated = await prisma.$transaction(async (tx) => {
             // Conditional on the old status, so two clicks at once cannot free or take a seat twice.
             const { count } = await tx.courseEnrollment.updateMany({
                 where: { id, status: enrollment.status },
@@ -221,6 +224,8 @@ const CourseEnrollmentService = {
 
             return await tx.courseEnrollment.findUnique({ where: { id } });
         });
+        await Notify.enrollmentStatusChanged(updated);
+        return updated;
     },
 
     async manualEnrollInCourse(studentUserId, courseId, centreId) {
@@ -271,7 +276,7 @@ const CourseEnrollmentService = {
             throw error;
         }
 
-        return await createEnrollmentWithSeat({
+        const enrollment = await createEnrollmentWithSeat({
             userId: user.id,
             courseId,
             fullName: user.fullName,
@@ -280,6 +285,8 @@ const CourseEnrollmentService = {
             courseName: course.courseName,
             status: "APPROVED"
         });
+        await Notify.enrolledByCentre(enrollment);
+        return enrollment;
     }
 };
 

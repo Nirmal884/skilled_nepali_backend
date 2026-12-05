@@ -2,6 +2,7 @@ const prisma = require('../config/db');
 const TrainingModel = require('../models/training.model');
 const { uploadToS3 } = require('../utils/s3Uploader');
 const { parsePrice, parseSeats, resizeCourseSeats, httpError } = require('../utils/courseSeats');
+const Notify = require('./notificationEvents');
 
 const isTrue = (v) => v === 'true' || v === true;
 
@@ -85,7 +86,7 @@ const TrainingService = {
         const resolvedJobCategoryId = jobCategoryId || category;
         const resolvedTrainer = trainer;
 
-        return await TrainingModel.createCourse({
+        const course = await TrainingModel.createCourse({
             courseName,
             description,
             duration,
@@ -107,6 +108,8 @@ const TrainingService = {
             jobCategoryId: resolvedJobCategoryId,
             trainingCentreId
         });
+        await Notify.courseSubmitted(course);
+        return course;
     },
 
     async getAllCourses(page, limit, search, trainingCentreId) {
@@ -132,6 +135,7 @@ const TrainingService = {
 
             if (course.status === 'ACTIVE') {
                 const updatedCourse = await TrainingModel.requestCourseDeletion(id, "Requested by training centre");
+                await Notify.courseDeletionRequested(updatedCourse);
                 return {
                     course: updatedCourse,
                     message: "Course deletion request sent to admin for approval"
@@ -140,6 +144,7 @@ const TrainingService = {
         }
 
         const deletedCourse = await TrainingModel.deleteCourse(id);
+        if (user?.role === 'ADMIN') await Notify.courseDeletedByAdmin(course);
         return {
             course: deletedCourse,
             message: "Course deleted successfully"
@@ -255,7 +260,13 @@ const TrainingService = {
 
 
     async adminApproveCourse(id, status) {
-        return await TrainingModel.adminApproveCourse(id, status)
+        const before = await prisma.course.findUnique({
+            where: { id },
+            select: { courseName: true, status: true, trainingCentreId: true, deleteRequestedOn: true },
+        });
+        const course = await TrainingModel.adminApproveCourse(id, status);
+        await Notify.courseReviewed(before, course.status);
+        return course;
     },
 
     async getSingleCourseDetail(id) {
@@ -295,7 +306,9 @@ const TrainingService = {
     },
 
     async courseEnquiry(data) {
-        return await TrainingModel.courseEnquiry(data);
+        const enquiry = await TrainingModel.courseEnquiry(data);
+        await Notify.newCourseEnquiry(enquiry);
+        return enquiry;
     },
 
     async getCourseEnquiries(userId) {

@@ -1,5 +1,6 @@
 const ProfileRequestModel = require("../models/profileRequest.model");
 const ExcelJS = require('exceljs');
+const Notify = require('./notificationEvents');
 
 const ProfileRequestService = {
     async createProfileRequest(employerId, jobCategoryId, noOfCandidates) {
@@ -9,7 +10,9 @@ const ProfileRequestService = {
         if (!noOfCandidates || noOfCandidates <= 0) {
             throw new Error("Number of candidates must be greater than zero");
         }
-        return await ProfileRequestModel.createProfileRequest(employerId, jobCategoryId, noOfCandidates);
+        const request = await ProfileRequestModel.createProfileRequest(employerId, jobCategoryId, noOfCandidates);
+        await Notify.profileRequestCreated(request);
+        return request;
     },
 
     async getEmployerProfileRequests(employerId) {
@@ -32,7 +35,9 @@ const ProfileRequestService = {
         if (!['PENDING', 'APPROVED', 'REJECTED'].includes(status)) {
             throw new Error("Invalid approval status");
         }
-        return await ProfileRequestModel.updateProfileRequestStatus(id, status, adminNote);
+        const request = await ProfileRequestModel.updateProfileRequestStatus(id, status, adminNote);
+        await Notify.profileRequestReviewed(request);
+        return request;
     },
 
     async getApprovedRequestCandidates(id, viewer) {

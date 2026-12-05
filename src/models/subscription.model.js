@@ -52,6 +52,15 @@ const SubscriptionModel = {
         return { subData, keyId, razorpaySubId: razorpaySubscription.id };
     },
 
+    // Status of one of the user's own subscriptions, or null.
+    async findUserSubscriptionStatus(userId, razorpaySubId) {
+        const sub = await prisma.subscriptions.findFirst({
+            where: { razorpaySubId, userId },
+            select: { status: true }
+        });
+        return sub?.status || null;
+    },
+
     async verifySubscription(data) {
         const { userId, razorpay_subscription_id, razorpay_payment_id, razorpay_signature } = data;
 

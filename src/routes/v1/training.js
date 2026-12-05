@@ -23,7 +23,8 @@ router.put('/edit-selected-course/:id', authenticate, requireApproved, upload.fi
     { name: 'videoUrl', maxCount: 1 }
 ]), TrainingController.editSelectedCourse)
 router.get('/get-single-course/:id', TrainingController.getSingleCourseDetails)
-router.delete('/delete-course/:id', authenticate, TrainingController.deleteCourse)
+// Centres delete their own courses (or ask for deletion once live); admins delete any.
+router.delete('/delete-course/:id', authenticate, authorize('TRAINING_CENTRE', 'ADMIN'), TrainingController.deleteCourse)
 router.put('/admin-approve-course/:id', authenticate, authorize('ADMIN'), TrainingController.adminApproveCourse)
 router.get('/list-delete-requested-courses', authenticate, authorize('ADMIN'), TrainingController.listDeleteRequestedCourses)
 router.get('/get-all-training-centres', TrainingController.getAllTrainingCentres)

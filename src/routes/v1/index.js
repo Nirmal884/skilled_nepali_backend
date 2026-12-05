@@ -15,6 +15,7 @@ router.use(require('./profiles'));
 router.use(require('./skills'));
 router.use(require('./content'));
 router.use(require('./jobs'));
+router.use(require('./savedJobs'));
 router.use(require('./applicantTypes'));
 router.use(require('./profileRequests'));
 router.use(require('./admin'));
@@ -24,5 +25,6 @@ router.use(require('./ai'));
 router.use(require('./chat'));
 router.use(require('./centres'));
 router.use(require('./tickets'));
+router.use(require('./notifications'));
 
 module.exports = router;

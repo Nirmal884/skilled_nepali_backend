@@ -1,4 +1,5 @@
 const SubscriptionModel = require("../models/subscription.model");
+const Notify = require("./notificationEvents");
 
 const SubscriptionService = {
     async createSubscription(data) {
@@ -7,7 +8,14 @@ const SubscriptionService = {
     },
 
     async verifySubscription(data) {
+        const before = data?.razorpay_subscription_id
+            ? await SubscriptionModel.findUserSubscriptionStatus(data.userId, data.razorpay_subscription_id)
+            : null;
         const updatedSub = await SubscriptionModel.verifySubscription(data);
+        // Verifying twice is harmless, so only the first success notifies.
+        if (before && before !== "ACTIVE" && updatedSub?.status === "ACTIVE") {
+            await Notify.subscriptionChanged(updatedSub.userId, "ACTIVE", before);
+        }
         return updatedSub;
     },
 
@@ -20,7 +28,9 @@ const SubscriptionService = {
     },
 
     async verifyUpgrade(data) {
-        return await SubscriptionModel.verifyUpgrade(data);
+        const result = await SubscriptionModel.verifyUpgrade(data);
+        await Notify.subscriptionChanged(data.userId, "UPGRADED");
+        return result;
     }
 };
 
