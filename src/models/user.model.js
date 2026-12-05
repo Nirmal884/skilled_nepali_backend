@@ -147,7 +147,6 @@ const UserModel = {
         const userList = await prisma.user.findFirst({
             where: { email: email, deletedAt: null }
         })
-        // console.log(userList, "UserList")
         return userList;
     },
 
@@ -331,27 +330,6 @@ const UserModel = {
 
         return mappedUser;
     },
-
-    // async updateProfile(userId, data) {
-    //     const updateUser = await prisma.user.update({
-    //         where: {
-    //             id: userId
-    //         },
-    //         data: {
-    //             ...(data.fullName && { fullName: data.fullName }),
-    //             ...(data.title && { title: data.title }),
-    //             ...(data.bio && { bio: data.bio }),
-    //             ...(data.email && { email: data.email }),
-    //             ...(data.phone && { phone: data.phone }),
-    //             ...(data.skills && {
-    //                 skills: {
-    //                     set: data.skills.map(skill => ({ id: skill.id }))
-    //                 }
-    //             })
-    //         }
-    //     })
-    //     return updateUser;
-    // },
 
     async updateProfile(userId, data, { isAdmin = false } = {}) {
         const updateData = {};

@@ -24,7 +24,7 @@ const resolveApplicationFilter = (req) => {
 };
 
 const sendError = (res, error) => {
-    console.log("Error:", error);
+    console.error("Error:", error);
     const statusCode = error.statusCode || 500;
     return res.status(statusCode).json({
         success: false,
@@ -50,7 +50,7 @@ const JobController = {
                 message: message
             })
         } catch (error) {
-            console.log("Error:", error)
+            console.error("Error:", error)
             const statusCode = error.statusCode || 500;
             return res.status(statusCode).json({
                 success: false,
@@ -293,7 +293,7 @@ const JobController = {
                 });
             }
 
-            console.log("Error:", error)
+            console.error("Error:", error)
             return res.status(500).json({
                 success: false,
                 statusCode: 500,

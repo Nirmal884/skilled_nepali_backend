@@ -1,4 +1,4 @@
-const ApplicantTypeModel = require("../models/applicantTypes.model")
+const ApplicantTypeModel = require("../models/applicantType.model")
 
 const httpError = (statusCode, message) => {
     const error = new Error(message);

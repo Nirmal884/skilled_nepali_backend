@@ -54,13 +54,18 @@ const SkillsModel = {
         return { skills, totalSkills }
     },
 
-    async getSkillByName(skillName) {
-        return await prisma.skill.findUnique({
+    // Case-insensitive; includes deleted skills only when asked (the name column is unique across both).
+    async getSkillByName(skillName, { includeDeleted = false } = {}) {
+        return await prisma.skill.findFirst({
             where: {
-                deletedAt: null,
-                skillName
+                skillName: { equals: skillName, mode: 'insensitive' },
+                ...(includeDeleted ? {} : { deletedAt: null })
             }
         })
+    },
+
+    async findActiveById(id) {
+        return await prisma.skill.findFirst({ where: { id, deletedAt: null } })
     },
     async updateSkill(id, skillName) {
         return await prisma.skill.update({

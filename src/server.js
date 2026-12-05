@@ -11,5 +11,5 @@ const port = process.env.PORT;
 
 httpServer.listen(port, () => {
     initSchedulers();
-    console.log(`server runnion on port ${port}🦄`)
+    console.log(`Server running on port ${port}🦄`)
 })

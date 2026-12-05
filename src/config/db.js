@@ -5,14 +5,7 @@ const { Pool } = require('pg');
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 const adapter = new PrismaPg(pool);
 
-const globalForPrisma = global;
-
-const prisma =
-    globalForPrisma.prisma ??
-    new PrismaClient({ adapter });
-
-// if (process.env.NODE_ENV !== 'production') {
-//     globalForPrisma.prisma = prisma;
-// }
+// One client for the whole app; every model requires this file.
+const prisma = new PrismaClient({ adapter });
 
 module.exports = prisma;

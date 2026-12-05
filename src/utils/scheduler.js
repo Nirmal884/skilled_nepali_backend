@@ -1,4 +1,4 @@
-const { startJobExpiryCron } = require("../jobs/jobexpiryCron");
+const { startJobExpiryCron } = require("../jobs/jobExpiryCron");
 const { startCleanupTokensCron } = require("../jobs/cleanupTokensCron");
 const { expirePastDeadlineJob } = require("../services/job.service");
 

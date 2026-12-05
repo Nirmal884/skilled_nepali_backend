@@ -287,7 +287,7 @@ const TrainingController = {
                 data: result.data
             })
         } catch (error) {
-            console.log(error)
+            console.error(error)
             return res.status(500).json({
                 success: false,
                 statusCode: 500,

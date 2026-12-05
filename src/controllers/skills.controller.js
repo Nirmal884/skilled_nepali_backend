@@ -47,10 +47,10 @@ const SkillsController = {
                 data: skills
             })
         } catch (error) {
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                message: "Failed to fetch skill",
-                error: error.message
+                message: statusCode === 500 ? "Failed to fetch skill" : error.message,
             })
         }
     },
@@ -65,10 +65,10 @@ const SkillsController = {
                 data: skills
             })
         } catch (error) {
-            return res.status(500).json({
+            const statusCode = error.statusCode || 500;
+            return res.status(statusCode).json({
                 success: false,
-                message: "Failed to update skill",
-                error: error.message
+                message: statusCode === 500 ? "Failed to update skill" : error.message,
             })
         }
     },

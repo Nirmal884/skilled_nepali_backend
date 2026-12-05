@@ -28,7 +28,7 @@ const CourseEnrollmentService = {
 
         if (!user) {
             const error = new Error("User not found");
-            error.statusCode = 440;
+            error.statusCode = 404;
             throw error;
         }
 
@@ -38,7 +38,7 @@ const CourseEnrollmentService = {
 
         if (!course) {
             const error = new Error("Course not found");
-            error.statusCode = 440;
+            error.statusCode = 404;
             throw error;
         }
 
@@ -240,7 +240,7 @@ const CourseEnrollmentService = {
 
         if (!course) {
             const error = new Error("Course not found");
-            error.statusCode = 440;
+            error.statusCode = 404;
             throw error;
         }
 

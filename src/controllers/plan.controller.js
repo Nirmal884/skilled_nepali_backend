@@ -183,7 +183,7 @@ const PlanController = {
                 pastDue
             })
         } catch (error) {
-            console.log("Error fetching subscription", error);
+            console.error("Error fetching subscription", error);
             return res.status(500).json({
                 success: false,
                 statusCode: 500,

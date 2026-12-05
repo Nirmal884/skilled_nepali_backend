@@ -21,7 +21,7 @@ const SubscriptionController = {
                 data: { subData, keyId, razorpaySubId }
             });
         } catch (error) {
-            console.log("subscription:", error);
+            console.error("subscription:", error);
             return res.status(500).json({
                 success: false,
                 statusCode: 500,
@@ -50,7 +50,7 @@ const SubscriptionController = {
                 data: updatedSub
             });
         } catch (error) {
-            console.log("subscription:", error);
+            console.error("subscription:", error);
             return res.status(500).json({
                 success: false,
                 statusCode: 500,

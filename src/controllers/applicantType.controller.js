@@ -22,7 +22,7 @@ const ApplicantTypeController = {
         }
     },
 
-    // Admin only (see v2Routes.js).
+    // Admin only (see routes/v1/applicantTypes.js).
     async listForAdmin(req, res) {
         try {
             const { page, limit, search } = req.query;

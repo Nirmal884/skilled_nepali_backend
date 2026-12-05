@@ -1,3 +1,4 @@
+const prisma = require("../config/db");
 const { gccCountryOptions } = require("../data/countryData")
 const JobModel = require("../models/job.model")
 const ExcelJS = require("exceljs")
@@ -6,7 +7,6 @@ const { sendEmailToAdminOnJobPosting, sendJobCreationMailToEmployer, sendAdminJo
 
 const JobService = {
     async createJob(data) {
-        const prisma = require("../config/db");
         const user = await prisma.user.findUnique({ where: { id: data.userId } });
         if (!user) {
             throw new Error("User not found");
@@ -51,7 +51,6 @@ const JobService = {
 
     // Admins may act on any job; employers only on their own. 404 hides other employers' jobs.
     async assertJobAccess(jobId, viewer) {
-        const prisma = require("../config/db");
         const notFound = () => { const e = new Error("Job not found"); e.statusCode = 404; return e; };
         if (!jobId || !viewer) throw notFound();
         if (viewer.role !== 'ADMIN' && viewer.role !== 'EMPLOYER') {
@@ -66,7 +65,6 @@ const JobService = {
 
     // Only the employer who owns the job (or an admin) may change an application's status.
     async assertApplicationManageAccess(applicationId, viewer) {
-        const prisma = require("../config/db");
         const notFound = () => { const e = new Error("Application not found"); e.statusCode = 404; return e; };
         if (!applicationId || !viewer) throw notFound();
         if (viewer.role !== 'ADMIN' && viewer.role !== 'EMPLOYER') {

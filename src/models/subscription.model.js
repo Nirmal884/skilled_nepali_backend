@@ -27,7 +27,6 @@ const SubscriptionModel = {
             customer_notify: 0
         });
 
-        console.log(razorpaySubscription, "RZP_Payment details *****")
 
         const newSubFields = {
             razorpaySubId: razorpaySubscription.id,

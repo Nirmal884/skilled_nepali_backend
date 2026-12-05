@@ -1,3 +1,4 @@
+const prisma = require('../config/db');
 const TrainingModel = require('../models/training.model');
 const { uploadToS3 } = require('../utils/s3Uploader');
 const { parsePrice, parseSeats, resizeCourseSeats, httpError } = require('../utils/courseSeats');
@@ -14,7 +15,6 @@ const resolvePrice = (isFree, rawPrice) => {
 
 const TrainingService = {
     async createCourse(data, files, trainingCentreId) {
-        const prisma = require('../config/db');
         const user = await prisma.user.findUnique({ where: { id: trainingCentreId } });
         if (!user) {
             throw new Error("User not found");
@@ -147,7 +147,6 @@ const TrainingService = {
     },
 
     async editSelectedCourse(id, data, files, viewer) {
-        const prisma = require('../config/db');
         const existing = await prisma.course.findFirst({
             where: { id, deletedAt: null },
             select: { trainingCentreId: true, isFree: true, price: true, seats: true }

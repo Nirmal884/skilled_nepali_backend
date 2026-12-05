@@ -75,8 +75,8 @@ const optionalAuthenticate = async (req, res, next) => {
         const decoded = jwt.verify(token, secret);
         // A deleted user's token is treated as no login at all.
         if (await isActiveUser(decoded.id)) req.user = decoded;
-    } catch (error) {
-        console.log("Invalid token:", error.message);
+    } catch {
+        // An expired or invalid token here just means "not logged in".
     }
     next();
 };

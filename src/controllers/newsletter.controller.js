@@ -13,7 +13,7 @@ const NewsLetterController = {
             })
         }
         catch (error) {
-            console.log(error)
+            console.error(error)
             return res.status(500).json({
                 status: false,
                 statusCode: 500,

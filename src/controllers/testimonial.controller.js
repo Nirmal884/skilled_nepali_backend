@@ -1,4 +1,4 @@
-const TestimonialService = require("../services/testimonials.service");
+const TestimonialService = require("../services/testimonial.service");
 
 const TestimonialsController = {
     async addTestimonial(req, res) {
